@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+build/
+.swiftpm/
+*.dmg
+*.sha256
+Resources/libVinylMediaBridge.dylib
+Resources/vinyl_media_bridge.pl
