@@ -176,7 +176,10 @@ static void FetchAndEmitNowPlaying(BOOL forceArtwork) {
             }
         }
 
-        BOOL effectivePlaying = capturedPlaying || (rate > 0.01);
+        BOOL hasExplicitRate = (capturedInfo[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"] != nil);
+        BOOL effectivePlaying = pGetIsPlaying
+            ? (capturedPlaying && (!hasExplicitRate || rate > 0.01))
+            : (rate > 0.01);
         gLastKnownPlaying = effectivePlaying;
         NSString *artworkHash = artworkData.length > 0 ? SHA256Hex(artworkData) : @"";
         BOOL includeArtwork = forceArtwork || ![artworkHash isEqualToString:(gLastArtworkHash ?: @"")];
@@ -239,36 +242,39 @@ static void *StdinCommandLoop(void *arg) {
         if (len == 0) continue;
 
         if (strcmp(buf, "refresh") == 0) {
-            FetchAndEmitNowPlaying(YES);
+            dispatch_async(gWorkQueue, ^{ FetchAndEmitNowPlaying(YES); });
         } else if (strcmp(buf, "toggle") == 0 && pSendCommand) {
             pSendCommand(2, nil); // kMRTogglePlayPause
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), gWorkQueue, ^{
                 FetchAndEmitNowPlaying(NO);
             });
         } else if (strcmp(buf, "play") == 0 && pSendCommand) {
             pSendCommand(0, nil); // kMRPlay
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), gWorkQueue, ^{
                 FetchAndEmitNowPlaying(NO);
             });
         } else if (strcmp(buf, "pause") == 0 && pSendCommand) {
             pSendCommand(1, nil); // kMRPause
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), gWorkQueue, ^{
+                FetchAndEmitNowPlaying(NO);
+            });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.42 * NSEC_PER_SEC)), gWorkQueue, ^{
                 FetchAndEmitNowPlaying(NO);
             });
         } else if (strcmp(buf, "next") == 0 && pSendCommand) {
             pSendCommand(4, nil); // kMRNextTrack
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.20 * NSEC_PER_SEC)), gWorkQueue, ^{
                 FetchAndEmitNowPlaying(NO);
             });
         } else if (strcmp(buf, "previous") == 0 && pSendCommand) {
             pSendCommand(5, nil); // kMRPreviousTrack
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.20 * NSEC_PER_SEC)), gWorkQueue, ^{
                 FetchAndEmitNowPlaying(NO);
             });
         } else if (strncmp(buf, "seek ", 5) == 0 && pSetElapsedTime) {
             double pos = atof(buf + 5);
             pSetElapsedTime(pos);
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), gWorkQueue, ^{
                 FetchAndEmitNowPlaying(NO);
             });
         }

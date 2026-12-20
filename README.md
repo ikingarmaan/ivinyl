@@ -34,7 +34,7 @@
 <summary>Verify DMG Checksum (SHA-256)</summary>
 
 ```text
-5772bad95db5ddcee550a45bafff6bc63689d92cb4b92ec06db335ab674a5910  iVinyl-1.0.0-macOS.dmg
+4aadaccd72b9dc1c5726af1f4f7dc0e15796c88c8c7bb5d8e8e43f6ea48141cb  iVinyl-1.0.0-macOS.dmg
 ```
 
 </details>
@@ -47,7 +47,7 @@
 - Smooth **33⅓ RPM** platter spin with realistic motor spin-up and inertia coast-down.
 - Real anisotropic radial vinyl groove highlights, spinning center label mapped to the playing track's artwork, and an articulated S-curved tonearm that tracks playback progress.
 - **Interactive On-Desktop Vinyl Control:** Grab and drop the tonearm onto the spinning record on your desktop to **play**, or lift and swing it back to the rest cradle to **pause**.
-- Ultra-minimal **vertical dock along the left edge** (`50pt` wide) with a rotating mini vinyl disc, circular progress ring, animated micro-equalizer bars, vertical scrub rail, and spring slide-out track card on hover — leaving center-bottom lyrics and your desktop icons completely clear.
+- Ultra-minimal **auto-hiding vertical dock along the left edge** (`50pt` wide) that appears smoothly on cursor movement and tucks away when idle — featuring a rotating mini vinyl disc, circular progress ring, animated micro-equalizer bars, vertical scrub rail, and spring slide-out track card on hover.
 
 ### 2. Universal Now Playing Sync & High-Res Cover Art
 - Syncs automatically across **Spotify**, **Apple Music**, **Safari**, **Chrome**, **Dia**, **Arc**, **Brave**, **Firefox**, **TIDAL**, **IINA**, **VLC**, **QuickTime**, **Roon**, and any macOS Now Playing source via an internal `MediaRemote` adapter (`NativeMediaBridge`) requiring **no Accessibility or Screen Recording permissions**.

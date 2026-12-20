@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 final class DesktopControlsInteractionModel: ObservableObject {
+    @Published var isDockRevealed = true
     @Published var isBarHovered = false
     @Published var isTimelineHovered = false
     @Published var hoveredButtonId: String? = nil
@@ -38,7 +39,7 @@ struct DesktopControlsBarView: View {
             || !(state.tonearmHintText?.isEmpty ?? true)
             || !(interaction.styleToastText?.isEmpty ?? true)
 
-        TimelineView(.periodic(from: .now, by: track.isPlaying ? 0.08 : 3600)) { context in
+        TimelineView(.periodic(from: .now, by: (track.isPlaying && interaction.isDockRevealed) ? 0.08 : 3600)) { context in
             let elapsed = track.currentElapsed(at: context.date)
             let duration = max(0, track.duration)
             let progress = duration > 0.5 ? min(1.0, max(0.0, elapsed / duration)) : 0.0
@@ -48,7 +49,7 @@ struct DesktopControlsBarView: View {
                 verticalRail(track: track, progress: progress, phase: phase)
                     .padding(.leading, 6)
 
-                if showSideCard {
+                if showSideCard && interaction.isDockRevealed {
                     floatingDetailCard(track: track, elapsed: elapsed, duration: duration)
                         .transition(
                             .asymmetric(
@@ -62,6 +63,15 @@ struct DesktopControlsBarView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .offset(x: interaction.isDockRevealed ? 0 : -26)
+            .scaleEffect(interaction.isDockRevealed ? 1.0 : 0.92, anchor: .leading)
+            .opacity(interaction.isDockRevealed ? 1.0 : 0.0)
+            .animation(
+                interaction.isDockRevealed
+                    ? .spring(response: 0.30, dampingFraction: 0.78)
+                    : .easeInOut(duration: 0.32),
+                value: interaction.isDockRevealed
+            )
             .animation(.spring(response: 0.34, dampingFraction: 0.78), value: showSideCard)
             .animation(.spring(response: 0.30, dampingFraction: 0.76), value: track.isPlaying)
             .animation(.easeInOut(duration: 0.20), value: state.tonearmHintText)

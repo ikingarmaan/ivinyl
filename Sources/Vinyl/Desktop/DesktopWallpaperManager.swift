@@ -19,10 +19,17 @@ final class DesktopWallpaperManager {
     private var settleTimer: Timer?
     private var powerResumeDeadline: Date = .distantPast
     private var globalMouseMoveMonitor: Any?
+    private var localMouseMoveMonitor: Any?
+    private var controlsHideTimer: Timer?
+    private var controlsRevealDeadline: Date = .distantPast
+    private var isControlsRevealed = true
+    private var lastObservedCursorPoint: NSPoint = .zero
     private var isDraggingTonearm = false
     private var ncObservers: [NSObjectProtocol] = []
     private var wsObservers: [NSObjectProtocol] = []
     private var dncObservers: [NSObjectProtocol] = []
+
+    nonisolated private static let controlsAutoHideDelay: TimeInterval = 2.8
 
     private init() {
         setupObservers()
@@ -77,10 +84,27 @@ final class DesktopWallpaperManager {
                 if track.isPlaying {
                     self.nudgeRenderLoop(duration: 1.5)
                 } else if wasAnimating {
-                    // Allow platter coast-down & tonearm return to finish smoothly, then stop GPU render loop
-                    self.nudgeRenderLoop(duration: 2.6)
+                    // Allow brisk platter brake & tonearm return to finish smoothly, then stop GPU render loop
+                    self.nudgeRenderLoop(duration: 1.2)
                 } else {
                     self.nudgeRenderLoop(duration: 0.6)
+                }
+            }
+            .store(in: &cancellables)
+
+        state.$tonearmHintText
+            .sink { [weak self] hint in
+                if let hint, !hint.isEmpty {
+                    self?.pokeControlsAutoHide(duration: 2.4)
+                }
+            }
+            .store(in: &cancellables)
+
+        state.$desktopControlsEnabled
+            .dropFirst()
+            .sink { [weak self] enabled in
+                if enabled {
+                    self?.pokeControlsAutoHide(duration: 2.8)
                 }
             }
             .store(in: &cancellables)
@@ -132,6 +156,7 @@ final class DesktopWallpaperManager {
         )
         // Brief initial frame draw, then settle immediately to 0% idle GPU if nothing is playing
         nudgeRenderLoop(duration: 0.5)
+        pokeControlsAutoHide(duration: 3.4)
 
         let initialSample = state.effectiveTrack.artwork
         DispatchQueue.global(qos: .userInitiated).async {
@@ -160,9 +185,15 @@ final class DesktopWallpaperManager {
         occlusionTimer = nil
         settleTimer?.invalidate()
         settleTimer = nil
+        controlsHideTimer?.invalidate()
+        controlsHideTimer = nil
         if let monitor = globalMouseMoveMonitor {
             NSEvent.removeMonitor(monitor)
             globalMouseMoveMonitor = nil
+        }
+        if let localMonitor = localMouseMoveMonitor {
+            NSEvent.removeMonitor(localMonitor)
+            localMouseMoveMonitor = nil
         }
         cancellables.removeAll()
         for token in ncObservers { NotificationCenter.default.removeObserver(token) }
@@ -180,15 +211,73 @@ final class DesktopWallpaperManager {
     }
 
     private func installDesktopTonearmMonitor() {
-        guard globalMouseMoveMonitor == nil else { return }
-        globalMouseMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
-            if Thread.isMainThread {
-                MainActor.assumeIsolated { [weak self] in
-                    self?.refreshTonearmHoverFromCursor()
+        lastObservedCursorPoint = NSEvent.mouseLocation
+        if globalMouseMoveMonitor == nil {
+            globalMouseMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { [weak self] in
+                        self?.handleCursorActivity()
+                    }
+                } else {
+                    Task { @MainActor [weak self] in
+                        self?.handleCursorActivity()
+                    }
                 }
-            } else {
-                Task { @MainActor [weak self] in
-                    self?.refreshTonearmHoverFromCursor()
+            }
+        }
+        if localMouseMoveMonitor == nil {
+            localMouseMoveMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { [weak self] in
+                        self?.handleCursorActivity()
+                    }
+                }
+                return event
+            }
+        }
+    }
+
+    private func handleCursorActivity() {
+        let loc = NSEvent.mouseLocation
+        if hypot(loc.x - lastObservedCursorPoint.x, loc.y - lastObservedCursorPoint.y) >= 2.0 {
+            lastObservedCursorPoint = loc
+            pokeControlsAutoHide()
+        }
+        refreshTonearmHoverFromCursor()
+    }
+
+    private func pokeControlsAutoHide(duration: TimeInterval = DesktopWallpaperManager.controlsAutoHideDelay) {
+        guard VinylState.shared.shouldShowDesktopControls,
+              !isScreenLocked,
+              !isDisplayAsleep,
+              !isCoveredByFullscreenApp else {
+            return
+        }
+        controlsRevealDeadline = Date().addingTimeInterval(duration)
+        if !isControlsRevealed {
+            isControlsRevealed = true
+            updateVisibilityAndPlayback()
+        }
+        scheduleControlsHideCheckIfNeeded()
+    }
+
+    private func scheduleControlsHideCheckIfNeeded() {
+        guard controlsHideTimer == nil else { return }
+        let wait = max(0.35, controlsRevealDeadline.timeIntervalSinceNow)
+        controlsHideTimer = Timer.scheduledTimer(withTimeInterval: wait + 0.04, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.controlsHideTimer = nil
+                let hoveringControls = self.windows.values.contains { $0.isControlsInteracting }
+                let hintActive = !(VinylState.shared.tonearmHintText?.isEmpty ?? true)
+                if hoveringControls || self.isDraggingTonearm || hintActive {
+                    self.controlsRevealDeadline = Date().addingTimeInterval(1.1)
+                    self.scheduleControlsHideCheckIfNeeded()
+                } else if self.controlsRevealDeadline.timeIntervalSinceNow > 0.08 {
+                    self.scheduleControlsHideCheckIfNeeded()
+                } else {
+                    self.isControlsRevealed = false
+                    self.updateVisibilityAndPlayback()
                 }
             }
         }
@@ -325,6 +414,7 @@ final class DesktopWallpaperManager {
             Task { @MainActor [weak self] in
                 self?.isDisplayAsleep = false
                 self?.nudgeRenderLoop(duration: 1.0)
+                self?.pokeControlsAutoHide(duration: 2.8)
             }
         })
         wsObservers.append(wsnc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -332,6 +422,7 @@ final class DesktopWallpaperManager {
                 self?.isDisplayAsleep = false
                 self?.checkFullscreenCoverage()
                 self?.nudgeRenderLoop(duration: 1.2)
+                self?.pokeControlsAutoHide(duration: 2.8)
             }
         })
         wsObservers.append(wsnc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -358,6 +449,7 @@ final class DesktopWallpaperManager {
             Task { @MainActor [weak self] in
                 self?.isScreenLocked = false
                 self?.nudgeRenderLoop(duration: 1.0)
+                self?.pokeControlsAutoHide(duration: 2.8)
             }
         })
     }
@@ -428,7 +520,11 @@ final class DesktopWallpaperManager {
 
     private func updateVisibilityAndPlayback() {
         let shouldShow = VinylState.shared.shouldShowDesktopWallpaper
-        let showControls = VinylState.shared.shouldShowDesktopControls && !isCoveredByFullscreenApp && !isScreenLocked && !isDisplayAsleep
+        let showControls = VinylState.shared.shouldShowDesktopControls
+            && !isCoveredByFullscreenApp
+            && !isScreenLocked
+            && !isDisplayAsleep
+            && isControlsRevealed
         let canRender = shouldShow
             && !isScreenLocked
             && !isDisplayAsleep
@@ -503,6 +599,12 @@ final class DesktopWallpaperWindow: NSWindow {
     private var currentlyVisible = false
     private var controlsCurrentlyVisible = false
 
+    var isControlsInteracting: Bool {
+        controlsInteraction.isBarHovered
+            || controlsInteraction.isTimelineHovered
+            || controlsInteraction.hoveredButtonId != nil
+    }
+
     init(screen: NSScreen, dockBottomInset: CGFloat, sceneController: VinylSceneController) {
         let size = screen.frame.size
         self.dockBottomInset = dockBottomInset
@@ -517,6 +619,7 @@ final class DesktopWallpaperWindow: NSWindow {
             )
         )
 
+        self.controlsInteraction.isDockRevealed = false
         self.controlsHostingView = DesktopControlsHostingView(
             rootView: DesktopControlsBarView(
                 state: VinylState.shared,
@@ -672,21 +775,24 @@ final class DesktopWallpaperWindow: NSWindow {
         if controlsVisible != controlsCurrentlyVisible {
             controlsCurrentlyVisible = controlsVisible
             if controlsVisible {
+                controlsPanel.alphaValue = 1.0
+                controlsPanel.ignoresMouseEvents = false
                 controlsPanel.orderFrontRegardless()
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.25
-                    controlsPanel.animator().alphaValue = 1.0
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.controlsCurrentlyVisible else { return }
+                    self.controlsInteraction.isDockRevealed = true
                 }
             } else {
-                NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = 0.22
-                    controlsPanel.animator().alphaValue = 0.0
-                }, completionHandler: { [weak self] in
-                    Task { @MainActor [weak self] in
-                        guard let self, !self.controlsCurrentlyVisible else { return }
-                        self.controlsPanel.orderOut(nil)
-                    }
-                })
+                controlsPanel.ignoresMouseEvents = true
+                controlsInteraction.isDockRevealed = false
+                controlsInteraction.isBarHovered = false
+                controlsInteraction.isTimelineHovered = false
+                controlsInteraction.hoveredButtonId = nil
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 360_000_000)
+                    guard let self, !self.controlsCurrentlyVisible else { return }
+                    self.controlsPanel.orderOut(nil)
+                }
             }
         }
     }

@@ -2279,9 +2279,14 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
             }
         }
 
-        let desiredVel = playing ? targetSpinVelocity : 0.0
-        let spinRate = playing ? 3.2 : 1.6
-        currentRPMVelocity += (desiredVel - currentRPMVelocity) * min(1.0, dt * spinRate)
+        if playing {
+            currentRPMVelocity += (targetSpinVelocity - currentRPMVelocity) * min(1.0, dt * 3.8)
+        } else {
+            currentRPMVelocity += (0.0 - currentRPMVelocity) * min(1.0, dt * 12.0)
+            if abs(currentRPMVelocity) < 0.12 {
+                currentRPMVelocity = 0.0
+            }
+        }
         if abs(currentRPMVelocity) > 0.0005 {
             platterAngle += currentRPMVelocity * dt
             platterSpinNode.eulerAngles.y = CGFloat(platterAngle)
@@ -2306,9 +2311,9 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
         } else {
             desiredYaw = 0.0
             desiredLift = snapshot.hoverArm ? 0.132 : 0.105
-            currentArmLift += (desiredLift - currentArmLift) * min(1.0, dt * 6.8)
+            currentArmLift += (desiredLift - currentArmLift) * min(1.0, dt * 9.0)
             if currentArmLift > 0.045 {
-                currentArmYaw += (desiredYaw - currentArmYaw) * min(1.0, dt * 4.2)
+                currentArmYaw += (desiredYaw - currentArmYaw) * min(1.0, dt * 6.5)
             }
         }
 
