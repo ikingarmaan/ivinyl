@@ -1,9 +1,15 @@
 import AppKit
+import Combine
 import Darwin
 import SwiftUI
 
 @main
 final class VinylAppDelegate: NSObject, NSApplicationDelegate {
+    private var idleQuitTimer: Timer?
+    private var pausedSince: Date?
+    private var lifecycleCancellables: Set<AnyCancellable> = []
+    private static let autoQuitPauseDelay: TimeInterval = 60.0
+
     static func main() {
         // Ignore SIGPIPE so unexpected media bridge exits during sleep/player restarts never terminate the app
         signal(SIGPIPE, SIG_IGN)
@@ -116,7 +122,14 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                     ("Chal Dil Mere", "Ali Zafar, Talha Anjum", "Chal Dil Mere", 240.0, "company.thebrowser.dia"),
                     ("Phool", "Talhah Yunus, Jokhay", "Phool", 229.0, "company.thebrowser.dia"),
                     ("Passionfruit", "Drake", "More Life", 298.0, "com.spotify.client"),
-                    ("The.Maze.Runner.2014.1080p.BluRay.Hindi.English.DD2.0.x264.ESubs.mkv", "", "", 6806.8, "com.colliderli.iina")
+                    ("Video Games", "Lana Del Rey", "Born to Die", 281.0, "com.spotify.client"),
+                    ("Good News", "Mac Miller", "Circles", 342.0, "com.spotify.client"),
+                    ("The.Maze.Runner.2014.1080p.BluRay.Hindi.English.DD2.0.x264.ESubs.mkv", "", "", 6806.8, "com.colliderli.iina"),
+                    ("Breaking Bad S05E14 Ozymandias 1080p WEB-DL", "", "", 2880.0, "org.videolan.vlc"),
+                    ("Interstellar (2014) Full Movie Hindi Dubbed", "CinemaHub", "", 10140.0, "com.google.Chrome"),
+                    ("Build a macOS App with SwiftUI - Full Course Tutorial", "Sean Allen", "", 3600.0, "com.apple.Safari"),
+                    ("Oppenheimer Official Trailer", "Universal Pictures", "", 186.0, "company.thebrowser.dia"),
+                    ("Joe Rogan Experience #2100 - Elon Musk Podcast", "PowerfulJRE", "", 10800.0, "com.spotify.client")
                 ]
                 for (t, a, alb, dur, b) in cases {
                     let isVideo = TrackMetadataMatcher.isLikelyNonMusicVideo(bundleId: b, appName: b, title: t, artist: a, album: alb, duration: dur)
@@ -172,7 +185,86 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
         NowPlayingService.shared.start()
         DesktopWallpaperManager.shared.start()
         MenuBarController.shared.setup()
-        MenuBarController.shared.showControlWindow()
+
+        let autoLaunched = CommandLine.arguments.contains("--auto-launched")
+        if !autoLaunched {
+            MenuBarController.shared.showControlWindow()
+        }
+
+        AutoLaunchWatcherService.postDarwinNotification("com.armank.vinyl.appLaunched")
+        AutoLaunchWatcherService.sync(enabled: VinylState.shared.autoOpenOnSong)
+        MainActor.assumeIsolated {
+            installLifecycleAutoQuitMonitor()
+        }
+    }
+
+    @MainActor
+    private func installLifecycleAutoQuitMonitor() {
+        let state = VinylState.shared
+        Publishers.CombineLatest3(
+            state.$track.map(\.isPlaying),
+            state.$demoModeActive,
+            state.$autoQuitWhenPaused
+        )
+        .sink { [weak self] _, _, _ in
+            self?.evaluateIdleQuitTimer()
+        }
+        .store(in: &lifecycleCancellables)
+
+        NotificationCenter.default.publisher(for: MenuBarController.controlWindowVisibilityDidChange)
+            .sink { [weak self] _ in
+                self?.evaluateIdleQuitTimer()
+            }
+            .store(in: &lifecycleCancellables)
+
+        evaluateIdleQuitTimer()
+    }
+
+    @MainActor
+    @objc private func idleQuitTimerFired() {
+        idleQuitTimer = nil
+        let stillPaused = VinylState.shared.autoQuitWhenPaused
+            && !VinylState.shared.effectiveTrack.isPlaying
+            && !MenuBarController.shared.isControlWindowVisible
+        guard stillPaused else {
+            evaluateIdleQuitTimer()
+            return
+        }
+        if let start = pausedSince, Date().timeIntervalSince(start) >= Self.autoQuitPauseDelay - 0.5 {
+            NSApp.terminate(nil)
+        } else {
+            evaluateIdleQuitTimer()
+        }
+    }
+
+    @MainActor
+    private func evaluateIdleQuitTimer() {
+        let state = VinylState.shared
+        let shouldCountPause = state.autoQuitWhenPaused
+            && !state.effectiveTrack.isPlaying
+            && !MenuBarController.shared.isControlWindowVisible
+
+        guard shouldCountPause else {
+            pausedSince = nil
+            idleQuitTimer?.invalidate()
+            idleQuitTimer = nil
+            return
+        }
+
+        if pausedSince == nil {
+            pausedSince = Date()
+        }
+        guard idleQuitTimer == nil else { return }
+
+        let since = pausedSince ?? Date()
+        let remaining = max(0.5, Self.autoQuitPauseDelay - Date().timeIntervalSince(since))
+        idleQuitTimer = Timer.scheduledTimer(
+            timeInterval: remaining,
+            target: self,
+            selector: #selector(idleQuitTimerFired),
+            userInfo: nil,
+            repeats: false
+        )
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -181,6 +273,9 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        idleQuitTimer?.invalidate()
+        idleQuitTimer = nil
+        lifecycleCancellables.removeAll()
         DesktopWallpaperManager.shared.stop()
         NowPlayingService.shared.stop()
     }

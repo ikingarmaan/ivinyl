@@ -1,3 +1,4 @@
+import CMediaClassifier
 import Foundation
 
 enum TrackMetadataMatcher {
@@ -17,24 +18,7 @@ enum TrackMetadataMatcher {
         album: String,
         duration: Double
     ) -> Bool {
-        let lowerBundle = bundleId.lowercased()
-        let lowerApp = appName.lowercased()
-        let isVideoPlayer = lowerBundle.contains("iina")
-            || lowerBundle.contains("vlc")
-            || lowerBundle.contains("quicktime")
-            || lowerBundle.contains("movist")
-            || lowerApp == "iina"
-            || lowerApp == "vlc"
-
-        let lowerTitle = title.lowercased()
-        let videoFileMarkers = [".mkv", ".mp4", ".avi", ".mov", ".m4v", ".webm", "1080p", "720p", "2160p", "bluray", "web-dl", "x264", "x265", "hevc"]
-        let hasVideoFilename = videoFileMarkers.contains { lowerTitle.contains($0) }
-
-        if hasVideoFilename { return true }
-        if isVideoPlayer && duration > 1200 && album.isEmpty && artist.isEmpty {
-            return true
-        }
-        return false
+        ivinyl_is_non_music_media(bundleId, appName, title, artist, album, duration)
     }
 
     static func clean(title: String, artist: String, album: String) -> CleanedMetadata {

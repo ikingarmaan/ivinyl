@@ -10,8 +10,13 @@ let package = Package(
         .executable(name: "iVinyl", targets: ["iVinyl"])
     ],
     targets: [
+        .target(
+            name: "CMediaClassifier",
+            path: "Sources/CMediaClassifier"
+        ),
         .executableTarget(
             name: "iVinyl",
+            dependencies: ["CMediaClassifier"],
             path: "Sources/Vinyl",
             swiftSettings: [
                 .swiftLanguageMode(.v5)

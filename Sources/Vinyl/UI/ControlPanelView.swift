@@ -410,6 +410,20 @@ struct ControlPanelView: View {
             rowDivider
 
             toggleRow(
+                icon: "waveform.badge.magnifyingglass",
+                title: "Auto-open on song",
+                isOn: $state.autoOpenOnSong
+            )
+            rowDivider
+
+            toggleRow(
+                icon: "moon.zzz",
+                title: "Quit after 1m paused",
+                isOn: $state.autoQuitWhenPaused
+            )
+            rowDivider
+
+            toggleRow(
                 icon: "pause.circle",
                 title: "Hide artwork on pause",
                 isOn: $state.hideArtworkOnPause

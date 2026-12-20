@@ -34,7 +34,7 @@
 <summary>Verify DMG Checksum (SHA-256)</summary>
 
 ```text
-4aadaccd72b9dc1c5726af1f4f7dc0e15796c88c8c7bb5d8e8e43f6ea48141cb  iVinyl-1.0.0-macOS.dmg
+ad76e5ccbdc03c24a77b8b3738d34629bb3093fbef72a83647975350a8f40b73  iVinyl-1.0.0-macOS.dmg
 ```
 
 </details>
@@ -117,10 +117,11 @@ And customize any scene independently with **7 vinyl disc finishes**: `Auto` · 
   </table>
 </p>
 
-### 5. Engineered for Near-Zero Idle Overhead
-- **0% Idle GPU Usage:** Automatically halts SceneKit continuous rendering whenever music is paused (after tonearm return & platter coast-down), your Mac sleeps or locks, or an app enters fullscreen.
-- **Bounded Caches & Self-Healing Media Bridge:** Uses bounded LRU memory/disk caches for artwork and lyrics, `SIGPIPE` protection, exponential bridge backoff, and instant wake recovery (`NSWorkspace.didWakeNotification`).
-- **Resizable Settings Window & Menu Bar Controls:** Remembers your window size and frame, supports multi-display setups, **Framing** (`Wide` / `Mid` / `Close`), **Hide artwork on pause**, and **Launch at login** (`SMAppService`).
+### 5. MacBook Power Efficiency & Smart Song-Only Lifecycle
+- **Auto-Open Only for Songs (`iVinylWatcher`):** An ultra-lightweight (`0.0%` idle CPU, Foundation-only, kernel `CFRunLoopRun`) background agent listens directly to macOS `MediaRemote` push events — zero polling timers, zero GPU, zero WindowServer overhead — and wakes **iVinyl** silently (`--auto-launched`, without stealing focus or popping Settings) only when an actual **song** plays.
+- **Smart Movie, TV, Tutorial & Podcast Filtering (`CMediaClassifier`):** Identifies movies, `.mkv`/`.mp4` scene filenames, TV episodes (`S01E02`), trailers, podcasts, coding courses, reviews, and long non-music videos across Spotify, IINA, VLC, and web browsers so they never wake or clutter your turntable.
+- **Auto-Quit After 1 Minute Paused:** When music stays paused or idle for 60 seconds (once Settings is closed), **iVinyl** closes completely to free all GPU/SceneKit memory until you play a song again.
+- **0% Idle GPU Usage While Open:** Halts SceneKit rendering immediately when paused (after brisk platter brake & tonearm return), locked, asleep, or covered by fullscreen apps, backed by bounded LRU caches and wake recovery.
 
 <p align="center">
   <img src="docs/screenshots/control-panel.jpg" alt="iVinyl Resizable Settings Window" width="380" />
@@ -166,16 +167,18 @@ This compiles both `NativeMediaBridge/VinylMediaBridge.m` and `iVinyl` as univer
 ```text
 ivinyl/
 ├── Package.swift                  # SwiftPM manifest (macOS 14+, Metal / SceneKit / SwiftUI)
-├── NativeMediaBridge/             # Objective-C MediaRemote helper + Perl adapter
+├── NativeMediaBridge/             # Objective-C MediaRemote helper, Perl adapter & zero-power LaunchAgent watcher
 ├── Resources/                     # App icons & botanical print texture
 ├── scripts/
 │   ├── build_app.sh               # Release builder & /Applications installer (--universal, --install)
 │   └── build_dmg.sh               # Compressed Universal macOS DMG + SHA-256 packager
-└── Sources/Vinyl/
-    ├── App/                       # App entry point, --test-match & --render-audit runners
-    ├── Desktop/                   # Multi-display desktop window layer, occlusion & tonearm interaction
-    ├── Models/                    # Observable state, scenes, vinyl pressings, lyric styles & persistence
-    ├── Rendering/                 # Procedural 3D SceneKit PBR rooms, vinyl textures & lyric frame renderer
-    ├── Services/                  # Media bridge client, artwork enrichment, lyrics pipeline & phonetic aligner
-    └── UI/                        # Menu bar controller, resizable settings panel & floating control pill
+└── Sources/
+    ├── CMediaClassifier/          # Shared C classifier filtering movies, TV episodes, tutorials & podcasts from songs
+    └── Vinyl/
+        ├── App/                   # App entry point, 1m pause auto-quit lifecycle, --test-match & --render-audit
+        ├── Desktop/               # Multi-display desktop window layer, cursor auto-hide & tonearm interaction
+        ├── Models/                # Observable state, scenes, vinyl pressings, lyric styles & persistence
+        ├── Rendering/             # Procedural 3D SceneKit PBR rooms, vinyl textures & lyric frame renderer
+        ├── Services/              # Media bridge client, LaunchAgent watcher sync, artwork & lyrics pipeline
+        └── UI/                    # Menu bar controller, resizable settings panel & minimal vertical control dock
 ```

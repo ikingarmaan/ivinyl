@@ -222,6 +222,8 @@ final class VinylState: ObservableObject {
         static let hideArtworkOnPause = "vinyl.hideArtworkOnPause"
         static let launchAtLogin = "vinyl.launchAtLogin"
         static let showOnAllDisplays = "vinyl.showOnAllDisplays"
+        static let autoOpenOnSong = "vinyl.autoOpenOnSong"
+        static let autoQuitWhenPaused = "vinyl.autoQuitWhenPaused"
     }
 
     @Published var selectedScene: VinylScenePreset {
@@ -269,6 +271,17 @@ final class VinylState: ObservableObject {
 
     @Published var showOnAllDisplays: Bool {
         didSet { UserDefaults.standard.set(showOnAllDisplays, forKey: Keys.showOnAllDisplays) }
+    }
+
+    @Published var autoOpenOnSong: Bool {
+        didSet {
+            UserDefaults.standard.set(autoOpenOnSong, forKey: Keys.autoOpenOnSong)
+            AutoLaunchWatcherService.sync(enabled: autoOpenOnSong)
+        }
+    }
+
+    @Published var autoQuitWhenPaused: Bool {
+        didSet { UserDefaults.standard.set(autoQuitWhenPaused, forKey: Keys.autoQuitWhenPaused) }
     }
 
     @Published var track: NowPlayingTrack = .empty {
@@ -381,6 +394,8 @@ final class VinylState: ObservableObject {
         self.hideArtworkOnPause = defaults.object(forKey: Keys.hideArtworkOnPause) as? Bool ?? false
         self.launchAtLogin = LaunchAtLoginService.isEnabled()
         self.showOnAllDisplays = defaults.object(forKey: Keys.showOnAllDisplays) as? Bool ?? true
+        self.autoOpenOnSong = defaults.object(forKey: Keys.autoOpenOnSong) as? Bool ?? true
+        self.autoQuitWhenPaused = defaults.object(forKey: Keys.autoQuitWhenPaused) as? Bool ?? true
     }
 
     func toggleDemoMode() {

@@ -4,12 +4,17 @@ import Foundation
 import SwiftUI
 
 @MainActor
-final class MenuBarController: NSObject, NSMenuDelegate {
+final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
     static let shared = MenuBarController()
+    static let controlWindowVisibilityDidChange = Notification.Name("iVinylControlWindowVisibilityDidChange")
 
     private var statusItem: NSStatusItem?
     private var controlWindow: NSWindow?
     private var cancellables: Set<AnyCancellable> = []
+
+    var isControlWindowVisible: Bool {
+        controlWindow?.isVisible == true
+    }
 
     private override init() {
         super.init()
@@ -32,6 +37,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if let win = controlWindow {
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            NotificationCenter.default.post(name: Self.controlWindowVisibilityDidChange, object: nil)
             return
         }
 
@@ -81,15 +87,26 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         win.setFrameAutosaveName(autosaveName)
 
         self.controlWindow = win
+        win.delegate = self
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        NotificationCenter.default.post(name: Self.controlWindowVisibilityDidChange, object: nil)
     }
 
     func toggleControlWindow() {
         if let win = controlWindow, win.isVisible {
             win.orderOut(nil)
+            NotificationCenter.default.post(name: Self.controlWindowVisibilityDidChange, object: nil)
         } else {
             showControlWindow()
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let win = notification.object as? NSWindow, win === controlWindow {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: Self.controlWindowVisibilityDidChange, object: nil)
+            }
         }
     }
 
@@ -262,7 +279,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func toggleTransparent() { VinylState.shared.transparentBackground.toggle() }
     @objc private func toggleAllDisplays() { VinylState.shared.showOnAllDisplays.toggle() }
     @objc private func openSettings() { showControlWindow() }
-    @objc private func quitApp() { NSApp.terminate(nil) }
+    @objc private func quitApp() {
+        AutoLaunchWatcherService.postDarwinNotification("com.armank.vinyl.manualQuit")
+        NSApp.terminate(nil)
+    }
 
     @objc private func selectScene(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String,
