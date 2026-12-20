@@ -598,11 +598,13 @@ final class DesktopWallpaperWindow: NSWindow {
     }
 
     private static func controlsPanelFrame(for screen: NSScreen, dockBottomInset: CGFloat) -> CGRect {
-        let barW = min(636.0, screen.frame.width - 32.0)
-        let barH: CGFloat = 112.0
-        let x = screen.frame.minX + (screen.frame.width - barW) / 2.0
-        let y = screen.frame.minY + max(14.0, dockBottomInset + 10.0)
-        return CGRect(x: x, y: y, width: barW, height: barH)
+        let vf = screen.visibleFrame
+        let leftInset = max(0, vf.minX - screen.frame.minX)
+        let panelW = min(310.0, max(120.0, screen.frame.width - leftInset - 16.0))
+        let panelH = min(380.0, max(260.0, vf.height - 24.0))
+        let x = screen.frame.minX + leftInset + 8.0
+        let y = vf.midY - panelH * 0.5
+        return CGRect(x: x, y: y, width: panelW, height: panelH)
     }
 
     func updateLayout(for screen: NSScreen, dockBottomInset: CGFloat) {
@@ -719,9 +721,12 @@ private final class DesktopControlsHostingView: NSHostingView<DesktopControlsBar
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        // Keep transparent banner area above the ~64pt bottom pill click-through for desktop icons
+        // Keep everything outside the slim left ~50pt vertical dock click-through for desktop icons
         let local = convert(point, from: superview)
-        guard bounds.contains(local), local.y <= 66.0 else {
+        guard bounds.contains(local),
+              local.x >= 4.0,
+              local.x <= 60.0,
+              abs(local.y - bounds.midY) <= 172.0 else {
             return nil
         }
         return super.hitTest(point)

@@ -133,8 +133,8 @@ struct DesktopLyricsOverlayView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .padding(.bottom, max(24, dockBottomInset + (state.shouldShowDesktopControls ? 82 : 16)))
-        .padding(.horizontal, 48)
+        .padding(.bottom, max(24, dockBottomInset + 18))
+        .padding(.horizontal, 84)
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.45), value: showBottomOverlay)
         .animation(.easeInOut(duration: 0.35), value: state.lyricStyle)

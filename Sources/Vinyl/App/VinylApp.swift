@@ -51,21 +51,24 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
 
-                // Render composite desktop overlays (controls bar + bottom lyrics when active)
-                for (name, bgFile, preset, transparent, style) in [
-                    ("listening_controls.png", "listening_room.png", VinylScenePreset.listeningRoom, false, LyricDisplayStyle.editorial),
-                    ("lyrics_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.editorial),
-                    ("style_karaoke_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.karaoke),
-                    ("style_typewriter_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.typewriter),
-                    ("style_neon_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.neon),
-                    ("style_card_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.card),
-                    ("lyrics_transparent.png", "transparent.png", VinylScenePreset.listeningRoom, true, LyricDisplayStyle.editorial)
+                // Render composite desktop overlays (left vertical controls rail + bottom lyrics when active)
+                for (name, bgFile, preset, transparent, style, hoverControls) in [
+                    ("listening_controls.png", "listening_room.png", VinylScenePreset.listeningRoom, false, LyricDisplayStyle.editorial, false),
+                    ("listening_controls_hover.png", "listening_room.png", VinylScenePreset.listeningRoom, false, LyricDisplayStyle.editorial, true),
+                    ("lyrics_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.editorial, false),
+                    ("style_karaoke_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.karaoke, false),
+                    ("style_typewriter_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.typewriter, false),
+                    ("style_neon_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.neon, false),
+                    ("style_card_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.card, false),
+                    ("lyrics_transparent.png", "transparent.png", VinylScenePreset.listeningRoom, true, LyricDisplayStyle.editorial, false)
                 ] {
                     state.selectedScene = preset
                     state.transparentBackground = transparent
                     state.lyricStyle = style
                     let bgURL = outURL.appendingPathComponent(bgFile)
                     if let bgImg = NSImage(contentsOf: bgURL) {
+                        let interaction = DesktopControlsInteractionModel()
+                        interaction.isBarHovered = hoverControls
                         let composite = ZStack {
                             Image(nsImage: bgImg)
                                 .resizable()
@@ -75,11 +78,13 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                                 dockBottomInset: 92,
                                 viewportSize: CGSize(width: 1440, height: 900)
                             )
-                            VStack {
+                            HStack {
+                                DesktopControlsBarView(state: state, interaction: interaction, viewportWidth: 1440)
+                                    .frame(width: 310, height: 380)
+                                    .padding(.leading, 8)
                                 Spacer()
-                                DesktopControlsBarView(state: state, viewportWidth: 1440)
-                                    .padding(.bottom, 102)
                             }
+                            .frame(width: 1440, height: 900, alignment: .leading)
                         }
                         .frame(width: 1440, height: 900)
                         let compHost = NSHostingView(rootView: composite)
