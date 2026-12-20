@@ -34,7 +34,7 @@
 <summary>Verify DMG Checksum (SHA-256)</summary>
 
 ```text
-ad76e5ccbdc03c24a77b8b3738d34629bb3093fbef72a83647975350a8f40b73  iVinyl-1.0.0-macOS.dmg
+37540870583fdce52507dfe50e6f3158d9bbb1fcce5cd29a33ddccc4494466fb  iVinyl-1.0.0-macOS.dmg
 ```
 
 </details>

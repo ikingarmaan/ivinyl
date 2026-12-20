@@ -125,6 +125,7 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                     ("Video Games", "Lana Del Rey", "Born to Die", 281.0, "com.spotify.client"),
                     ("Good News", "Mac Miller", "Circles", 342.0, "com.spotify.client"),
                     ("The.Maze.Runner.2014.1080p.BluRay.Hindi.English.DD2.0.x264.ESubs.mkv", "", "", 6806.8, "com.colliderli.iina"),
+                    ("HDHub4u.Tv", "", "", 3510.7, "com.colliderli.iina"),
                     ("Breaking Bad S05E14 Ozymandias 1080p WEB-DL", "", "", 2880.0, "org.videolan.vlc"),
                     ("Interstellar (2014) Full Movie Hindi Dubbed", "CinemaHub", "", 10140.0, "com.google.Chrome"),
                     ("Build a macOS App with SwiftUI - Full Course Tutorial", "Sean Allen", "", 3600.0, "com.apple.Safari"),

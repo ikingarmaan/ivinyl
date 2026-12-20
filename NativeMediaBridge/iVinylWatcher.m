@@ -1,7 +1,6 @@
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
 #include <libproc.h>
-#include <mach-o/dyld.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdbool.h>
@@ -49,19 +48,19 @@ static NSString *LoadMRStringConstant(const char *symbolName) {
     return nil;
 }
 
+static void vinyl_watcher_entry_marker(void);
+
 static NSString *ResolveHostAppBundlePath(void) {
-    char exePath[PATH_MAX];
-    uint32_t size = sizeof(exePath);
-    if (_NSGetExecutablePath(exePath, &size) != 0) {
-        return @"/Applications/iVinyl.app";
-    }
-    char resolved[PATH_MAX];
-    const char *src = realpath(exePath, resolved) ? resolved : exePath;
-    NSString *path = [NSString stringWithUTF8String:src];
-    // Expected layout: <Bundle>/iVinyl.app/Contents/MacOS/iVinylWatcher
-    NSString *appDir = [[[path stringByDeletingLastPathComponent] stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
-    if ([appDir.pathExtension isEqualToString:@"app"] && [[NSFileManager defaultManager] fileExistsAtPath:appDir]) {
-        return appDir;
+    Dl_info dlInfo;
+    if (dladdr((const void *)vinyl_watcher_entry_marker, &dlInfo) != 0 && dlInfo.dli_fname != NULL) {
+        char resolved[PATH_MAX];
+        const char *src = realpath(dlInfo.dli_fname, resolved) ? resolved : dlInfo.dli_fname;
+        NSString *path = [NSString stringWithUTF8String:src];
+        // Expected layout: <Bundle>/iVinyl.app/Contents/Resources/libVinylWatcher.dylib
+        NSString *appDir = [[[path stringByDeletingLastPathComponent] stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
+        if ([appDir.pathExtension isEqualToString:@"app"] && [[NSFileManager defaultManager] fileExistsAtPath:appDir]) {
+            return appDir;
+        }
     }
     return @"/Applications/iVinyl.app";
 }
@@ -277,6 +276,7 @@ static void EvaluateNowPlayingAndWakeIfNeeded(void) {
             return;
         }
         gLastLaunchTime = now;
+        NSLog(@"iVinylWatcher: launching %@ for song '%@'", gAppBundlePath, title);
         SpawnVinylInBackground();
     });
 }
@@ -314,7 +314,7 @@ static void DarwinNotifyCallback(
     if ([notifName isEqualToString:@"com.armank.vinyl.manualQuit"]) {
         dispatch_async(gWorkQueue, ^{
             gManualQuitSuppressed = YES;
-            // Capture current track info synchronously via async query so suppression stays scoped to this track session
+            // Capture current track info so suppression stays scoped to this playing track session
             if (pGetNowPlayingInfo) {
                 pGetNowPlayingInfo(gWorkQueue, ^(NSDictionary *info) {
                     NSString *t = [info[@"kMRMediaRemoteNowPlayingInfoTitle"] isKindOfClass:[NSString class]] ? info[@"kMRMediaRemoteNowPlayingInfoTitle"] : @"";
@@ -335,21 +335,21 @@ static void DarwinNotifyCallback(
     }
 }
 
-int main(int argc, const char *argv[]) {
+static void vinyl_watcher_entry_marker(void) {}
+
+__attribute__((visibility("default")))
+void vinyl_watcher_run(void *arg1, void *arg2) {
+    (void)arg1;
+    (void)arg2;
     @autoreleasepool {
         signal(SIGPIPE, SIG_IGN);
-
-        if (argc > 1 && strcmp(argv[1], "--version") == 0) {
-            printf("iVinylWatcher 1.0\n");
-            return 0;
-        }
 
         gAppBundlePath = ResolveHostAppBundlePath();
         gWorkQueue = dispatch_queue_create("com.armank.vinyl.watcher.queue", DISPATCH_QUEUE_SERIAL);
 
         gMR = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
         if (!gMR) {
-            return 1;
+            return;
         }
 
         pGetNowPlayingInfo = (MRGetNowPlayingInfoFn)dlsym(gMR, "MRMediaRemoteGetNowPlayingInfo");
@@ -385,7 +385,15 @@ int main(int argc, const char *argv[]) {
         ];
         for (NSString *name in notifNames) {
             [nc addObserverForName:name object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
-                ScheduleEvaluate(0.35);
+                ScheduleEvaluate(0.08);
+            }];
+        }
+
+        // Instant wake hook for Apple Music & Spotify state changes before MediaRemote coalescing finishes
+        NSDistributedNotificationCenter *dnc = [NSDistributedNotificationCenter defaultCenter];
+        for (NSString *dname in @[@"com.apple.Music.playerInfo", @"com.spotify.client.PlaybackStateChanged"]) {
+            [dnc addObserverForName:dname object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+                ScheduleEvaluate(0.06);
             }];
         }
 
@@ -407,10 +415,9 @@ int main(int argc, const char *argv[]) {
             CFNotificationSuspensionBehaviorDeliverImmediately
         );
 
-        // One-shot startup check in case a song was already playing when watcher started
-        ScheduleEvaluate(0.40);
+        // One-shot startup check in case a song is already playing when watcher starts
+        ScheduleEvaluate(0.15);
 
         CFRunLoopRun();
     }
-    return 0;
 }

@@ -156,7 +156,9 @@ bool ivinyl_is_non_music_media(
         "1080p", "720p", "2160p", "480p", "bluray", "blu-ray", "bdrip", "brrip",
         "web-dl", "webrip", "hdrip", "dvdrip", "camrip", "x264", "x265",
         "h264", "h265", "hevc", "dd5.1", "ddp5", "dd2.0", "aac5.1", "esub",
-        "esubs", "hindi dubbed", "dual audio", "yify", "rarbg"
+        "esubs", "hindi dubbed", "dual audio", "yify", "rarbg",
+        "hdhub", "vegamovies", "filmyzilla", "mkvcinemas", "bolly4u",
+        "123movies", "fmovies"
     };
     if (contains_any_substr(ltitle, video_file_tokens, sizeof(video_file_tokens) / sizeof(video_file_tokens[0])) ||
         contains_episode_code(ltitle)) {

@@ -27,16 +27,15 @@ for arg in "$@"; do
     esac
 done
 
-echo "==> Rebuilding MediaRemote Perl helper dylib..."
+CLANG_ARCH_ARGS=()
 if $UNIVERSAL; then
-    clang -arch arm64 -arch x86_64 -shared -fobjc-arc -O2 -framework Foundation -framework AppKit \
-        "$DIR/NativeMediaBridge/VinylMediaBridge.m" \
-        -o "$DIR/Resources/libVinylMediaBridge.dylib"
-else
-    clang -shared -fobjc-arc -O2 -framework Foundation -framework AppKit \
-        "$DIR/NativeMediaBridge/VinylMediaBridge.m" \
-        -o "$DIR/Resources/libVinylMediaBridge.dylib"
+    CLANG_ARCH_ARGS=(-arch arm64 -arch x86_64)
 fi
+
+echo "==> Rebuilding MediaRemote Perl helper dylib..."
+clang "${CLANG_ARCH_ARGS[@]}" -shared -fobjc-arc -O2 -framework Foundation -framework AppKit \
+    "$DIR/NativeMediaBridge/VinylMediaBridge.m" \
+    -o "$DIR/Resources/libVinylMediaBridge.dylib"
 codesign --force --sign - "$DIR/Resources/libVinylMediaBridge.dylib"
 cp "$DIR/NativeMediaBridge/vinyl_media_bridge.pl" "$DIR/Resources/vinyl_media_bridge.pl"
 chmod +x "$DIR/Resources/vinyl_media_bridge.pl"
@@ -58,23 +57,13 @@ mkdir -p "$MACOS" "$RESOURCES"
 cp "$BIN_DIR/iVinyl" "$MACOS/iVinyl"
 chmod +x "$MACOS/iVinyl"
 
-echo "==> Building iVinylWatcher (Low-Power MediaRemote Agent)..."
-if $UNIVERSAL; then
-    clang -arch arm64 -arch x86_64 -fobjc-arc -O2 \
-        -I"$DIR/Sources/CMediaClassifier/include" \
-        -framework Foundation \
-        "$DIR/NativeMediaBridge/iVinylWatcher.m" \
-        "$DIR/Sources/CMediaClassifier/MediaClassifier.c" \
-        -o "$MACOS/iVinylWatcher"
-else
-    clang -fobjc-arc -O2 \
-        -I"$DIR/Sources/CMediaClassifier/include" \
-        -framework Foundation \
-        "$DIR/NativeMediaBridge/iVinylWatcher.m" \
-        "$DIR/Sources/CMediaClassifier/MediaClassifier.c" \
-        -o "$MACOS/iVinylWatcher"
-fi
-chmod +x "$MACOS/iVinylWatcher"
+echo "==> Building libVinylWatcher (Entitled Perl-Hosted MediaRemote Watcher)..."
+clang "${CLANG_ARCH_ARGS[@]}" -shared -fobjc-arc -O2 \
+    -I"$DIR/Sources/CMediaClassifier/include" \
+    -framework Foundation \
+    "$DIR/NativeMediaBridge/iVinylWatcher.m" \
+    "$DIR/Sources/CMediaClassifier/MediaClassifier.c" \
+    -o "$RESOURCES/libVinylWatcher.dylib"
 
 cp "$DIR/Resources/libVinylMediaBridge.dylib" "$RESOURCES/libVinylMediaBridge.dylib"
 cp "$DIR/Resources/vinyl_media_bridge.pl" "$RESOURCES/vinyl_media_bridge.pl"
@@ -128,12 +117,13 @@ echo -n "APPL????" > "$CONTENTS/PkgInfo"
 
 echo "==> Codesigning $APP_NAME.app..."
 codesign --force --sign - "$RESOURCES/libVinylMediaBridge.dylib"
-codesign --force --sign - "$MACOS/iVinylWatcher"
+codesign --force --sign - "$RESOURCES/libVinylWatcher.dylib"
 codesign --force --deep --sign - --identifier "$BUNDLE_ID" "$BUILD_APP"
 
 if $INSTALL_APP; then
     echo "==> Installing to /Applications/$APP_NAME.app..."
     launchctl bootout "gui/$(id -u)/com.armank.vinyl.watcher" 2>/dev/null || true
+    pkill -f "libVinylWatcher.dylib" 2>/dev/null || true
     for procName in "$APP_NAME" "iVinylWatcher" "Vinyl"; do
         if pgrep -x "$procName" >/dev/null 2>&1; then
             killall "$procName" 2>/dev/null || true

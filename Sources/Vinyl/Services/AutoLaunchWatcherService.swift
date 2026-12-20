@@ -22,15 +22,23 @@ enum AutoLaunchWatcherService {
     }
 
     static func sync(enabled: Bool) {
-        let watcherURL = Bundle.main.bundleURL
-            .appendingPathComponent("Contents/MacOS/iVinylWatcher")
+        guard let resURL = Bundle.main.resourceURL else { return }
+        let bridgeScriptURL = resURL.appendingPathComponent("vinyl_media_bridge.pl")
+        let watcherDylibURL = resURL.appendingPathComponent("libVinylWatcher.dylib")
+        let fm = FileManager.default
         let isPackagedApp = Bundle.main.bundlePath.hasSuffix(".app")
-            && FileManager.default.isExecutableFile(atPath: watcherURL.path)
+            && fm.fileExists(atPath: bridgeScriptURL.path)
+            && fm.fileExists(atPath: watcherDylibURL.path)
 
         guard isPackagedApp else { return }
 
         let plistURL = launchAgentURL
-        let watcherPath = watcherURL.path
+        let desiredArgs = [
+            "/usr/bin/perl",
+            bridgeScriptURL.path,
+            watcherDylibURL.path,
+            "vinyl_watcher_run"
+        ]
         let uid = String(getuid())
         let domainTarget = "gui/\(uid)"
         let serviceTarget = "\(domainTarget)/\(agentLabel)"
@@ -46,7 +54,7 @@ enum AutoLaunchWatcherService {
 
             let desiredPlist: [String: Any] = [
                 "Label": agentLabel,
-                "ProgramArguments": [watcherPath],
+                "ProgramArguments": desiredArgs,
                 "RunAtLoad": true,
                 "KeepAlive": true,
                 "ProcessType": "Background",
@@ -57,7 +65,7 @@ enum AutoLaunchWatcherService {
             if let existingData = try? Data(contentsOf: plistURL),
                let existing = try? PropertyListSerialization.propertyList(from: existingData, format: nil) as? [String: Any],
                let args = existing["ProgramArguments"] as? [String],
-               args == [watcherPath],
+               args == desiredArgs,
                (existing["RunAtLoad"] as? Bool) == true,
                (existing["KeepAlive"] as? Bool) == true {
                 if runLaunchctl(["print", serviceTarget]) == 0 {
