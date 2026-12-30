@@ -261,6 +261,24 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
         styleParent.submenu = styleMenu
         menu.addItem(styleParent)
 
+        // Lyrics Sync timing submenu
+        let syncMenu = NSMenu()
+        let syncLater = NSMenuItem(title: "Delay Lyrics (-0.25s)", action: #selector(nudgeSyncLater), keyEquivalent: "")
+        syncLater.target = self
+        syncMenu.addItem(syncLater)
+        let syncEarlier = NSMenuItem(title: "Advance Lyrics (+0.25s)", action: #selector(nudgeSyncEarlier), keyEquivalent: "")
+        syncEarlier.target = self
+        syncMenu.addItem(syncEarlier)
+        let sign = state.lyricSyncOffset > 0 ? "+" : ""
+        let resetTitle = String(format: "Reset Sync (%@%.2fs)", sign, state.lyricSyncOffset)
+        let syncReset = NSMenuItem(title: resetTitle, action: #selector(resetLyricSync), keyEquivalent: "")
+        syncReset.target = self
+        syncReset.isEnabled = (state.lyricSyncOffset != 0)
+        syncMenu.addItem(syncReset)
+        let syncParent = NSMenuItem(title: "Lyrics Sync", action: nil, keyEquivalent: "")
+        syncParent.submenu = syncMenu
+        menu.addItem(syncParent)
+
         menu.addItem(.separator())
 
         let openItem = NSMenuItem(title: "Open iVinyl Settings…", action: #selector(openSettings), keyEquivalent: ",")
@@ -302,6 +320,10 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
             VinylState.shared.vinylDiscStyle = disc
         }
     }
+
+    @objc private func nudgeSyncLater() { VinylState.shared.nudgeLyricSync(by: -0.25) }
+    @objc private func nudgeSyncEarlier() { VinylState.shared.nudgeLyricSync(by: 0.25) }
+    @objc private func resetLyricSync() { VinylState.shared.resetLyricSync() }
 
     @objc private func selectFraming(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String,

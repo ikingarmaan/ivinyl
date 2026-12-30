@@ -57,6 +57,29 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
 
+                state.selectedSettingsTab = .lyrics
+                let lyricsHosting = NSHostingView(rootView: ControlPanelView(state: state))
+                lyricsHosting.frame = CGRect(origin: .zero, size: CGSize(width: 378, height: 740))
+                lyricsHosting.layoutSubtreeIfNeeded()
+                if let lrep = lyricsHosting.bitmapImageRepForCachingDisplay(in: lyricsHosting.bounds) {
+                    lyricsHosting.cacheDisplay(in: lyricsHosting.bounds, to: lrep)
+                    if let png = lrep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: outURL.appendingPathComponent("control_panel_lyrics.png"))
+                    }
+                }
+
+                state.selectedSettingsTab = .desktop
+                let desktopHosting = NSHostingView(rootView: ControlPanelView(state: state))
+                desktopHosting.frame = CGRect(origin: .zero, size: CGSize(width: 378, height: 740))
+                desktopHosting.layoutSubtreeIfNeeded()
+                if let drep = desktopHosting.bitmapImageRepForCachingDisplay(in: desktopHosting.bounds) {
+                    desktopHosting.cacheDisplay(in: desktopHosting.bounds, to: drep)
+                    if let png = drep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: outURL.appendingPathComponent("control_panel_desktop.png"))
+                    }
+                }
+                state.selectedSettingsTab = .scene
+
                 // Render composite desktop overlays (bottom lyrics when active over 3D scenes)
                 for (name, bgFile, preset, transparent, style) in [
                     ("listening_controls.png", "listening_room.png", VinylScenePreset.listeningRoom, false, LyricDisplayStyle.editorial),

@@ -81,11 +81,7 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
     private let albumStandGroup = SCNNode()
     private let woodenStandNode = SCNNode()
     private let albumJacketNode = SCNNode()
-    private let albumPosterOverlayNode = SCNNode()
     private var albumFrontMaterial = SCNMaterial()
-    private var posterOverlayMaterial = SCNMaterial()
-    private var posterOverlayCache: [String: CGImage] = [:]
-    private var currentPosterHover: TurntableHitKind? = nil
 
     enum TurntableHitKind: Equatable {
         case tonearm
@@ -911,23 +907,6 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
         albumJacketNode.geometry = jacketGeo
         albumJacketNode.position = SCNVector3(0, 1.62, 0.02)
         albumJacketNode.eulerAngles = SCNVector3(-0.14, 0, 0)
-
-        let overlayGeo = SCNPlane(width: 2.96, height: 2.96)
-        overlayGeo.cornerRadius = 0.01
-        posterOverlayMaterial = SCNMaterial()
-        posterOverlayMaterial.lightingModel = .constant
-        posterOverlayMaterial.diffuse.contents = NSColor.clear
-        posterOverlayMaterial.blendMode = .alpha
-        posterOverlayMaterial.writesToDepthBuffer = false
-        posterOverlayMaterial.readsFromDepthBuffer = true
-        overlayGeo.materials = [posterOverlayMaterial]
-
-        albumPosterOverlayNode.name = "album_poster_overlay"
-        albumPosterOverlayNode.geometry = overlayGeo
-        albumPosterOverlayNode.position = SCNVector3(0, 0, 0.029)
-        albumPosterOverlayNode.renderingOrder = 10
-        albumPosterOverlayNode.opacity = 0.0
-        albumJacketNode.addChildNode(albumPosterOverlayNode)
 
         albumStandGroup.addChildNode(albumJacketNode)
 
@@ -1799,10 +1778,6 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
         statusLEDMaterial.emission.intensity = playing ? 2.2 : 0.15
         SCNTransaction.commit()
 
-        if let hovered = currentPosterHover, hovered.isPosterControl {
-            posterOverlayMaterial.diffuse.contents = posterOverlayImage(for: hovered, isPlaying: playing)
-        }
-
         let attrText = track.hasTrack
             ? (track.artist.isEmpty ? track.title : "\(track.title) • \(track.artist)")
             : ""
@@ -2452,7 +2427,7 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
                 if n.name == "tonearm" { return .tonearm }
                 if n.name == "turntable_power" { return .powerButton }
                 if n.name == "vinyl_disc" { return .vinylDisc }
-                if n.name == "album_poster" || n.name == "album_poster_overlay" {
+                if n.name == "album_poster" {
                     let localPt = albumJacketNode.convertPosition(h.worldCoordinates, from: nil)
                     if abs(localPt.y) <= 1.52 {
                         if localPt.x < -0.46 {
@@ -2470,11 +2445,10 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
         return nil
     }
 
-    func setTurntableHover(_ kind: TurntableHitKind?, animated: Bool = true) {
+    @discardableResult
+    func setTurntableHover(_ kind: TurntableHitKind?, animated: Bool = true) -> Bool {
         let armHovered = (kind == .tonearm)
         let diskHovered = (kind == .vinylDisc || kind == .powerButton)
-        let posterHover: TurntableHitKind? = (kind?.isPosterControl == true) ? kind : nil
-        let isPlaying = physicsLock.withLock { $0.isPlaying }
 
         let armOrDiskChanged = physicsLock.withLock { state -> Bool in
             let diff = (state.hoverArm != armHovered) || (state.hoverDisk != diskHovered)
@@ -2493,148 +2467,7 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
             cartridgeMaterial.emission.intensity = armHovered ? 0.55 : (physicsLock.withLock { $0.isDraggingArm } ? 0.75 : 0.0)
             SCNTransaction.commit()
         }
-
-        if posterHover != currentPosterHover {
-            currentPosterHover = posterHover
-            if let posterHover {
-                posterOverlayMaterial.diffuse.contents = posterOverlayImage(for: posterHover, isPlaying: isPlaying)
-                SCNTransaction.begin()
-                if animated {
-                    SCNTransaction.animationDuration = 0.16
-                } else {
-                    SCNTransaction.disableActions = true
-                }
-                albumPosterOverlayNode.opacity = 1.0
-                SCNTransaction.commit()
-            } else {
-                SCNTransaction.begin()
-                if animated {
-                    SCNTransaction.animationDuration = 0.18
-                } else {
-                    SCNTransaction.disableActions = true
-                }
-                albumPosterOverlayNode.opacity = 0.0
-                SCNTransaction.commit()
-            }
-        }
-    }
-
-    private func posterOverlayImage(for hoverKind: TurntableHitKind, isPlaying: Bool) -> CGImage {
-        let zoneTag: String = {
-            switch hoverKind {
-            case .posterPrevious: return "prev"
-            case .posterNext: return "next"
-            default: return "playpause"
-            }
-        }()
-        let cacheKey = "\(zoneTag)|\(isPlaying ? 1 : 0)"
-        if let cached = posterOverlayCache[cacheKey] {
-            return cached
-        }
-
-        let side = 512
-        guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-              let ctx = CGContext(
-                  data: nil,
-                  width: side,
-                  height: side,
-                  bitsPerComponent: 8,
-                  bytesPerRow: 0,
-                  space: cs,
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
-            return NSImage(size: NSSize(width: 4, height: 4)).cgImage(forProposedRect: nil, context: nil, hints: nil)!
-        }
-
-        let fSide = CGFloat(side)
-        ctx.clear(CGRect(x: 0, y: 0, width: fSide, height: fSide))
-
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-        defer { NSGraphicsContext.restoreGraphicsState() }
-
-        let warmGold = NSColor(calibratedRed: 0.95, green: 0.86, blue: 0.68, alpha: 1.0)
-
-        // Centered floating frosted control pill embedded inside the music poster
-        let pillRect = NSRect(x: 68, y: 212, width: 376, height: 88)
-        let pillPath = NSBezierPath(roundedRect: pillRect, xRadius: 44, yRadius: 44)
-        NSColor(calibratedWhite: 0.06, alpha: 0.80).setFill()
-        pillPath.fill()
-        NSColor.white.withAlphaComponent(0.24).setStroke()
-        pillPath.lineWidth = 1.6
-        pillPath.stroke()
-
-        let items: [(cx: CGFloat, radius: CGFloat, symbol: String, size: CGFloat, isHovered: Bool)] = [
-            (132, 29, "backward.fill", 22, hoverKind == .posterPrevious),
-            (256, 34, isPlaying ? "pause.fill" : "play.fill", 26, hoverKind == .posterPlayPause),
-            (380, 29, "forward.fill", 22, hoverKind == .posterNext)
-        ]
-
-        for item in items {
-            let btnRect = NSRect(
-                x: item.cx - item.radius,
-                y: 256.0 - item.radius,
-                width: item.radius * 2.0,
-                height: item.radius * 2.0
-            )
-            let circle = NSBezierPath(ovalIn: btnRect)
-            if item.isHovered {
-                warmGold.withAlphaComponent(0.95).setFill()
-                circle.fill()
-            } else {
-                NSColor.white.withAlphaComponent(item.cx == 256 ? 0.14 : 0.07).setFill()
-                circle.fill()
-            }
-
-            if let sym = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil) {
-                let cfg = NSImage.SymbolConfiguration(pointSize: item.size, weight: .semibold)
-                    .applying(.init(paletteColors: [item.isHovered ? NSColor(calibratedWhite: 0.09, alpha: 1.0) : NSColor.white.withAlphaComponent(0.92)]))
-                let configured = sym.withSymbolConfiguration(cfg) ?? sym
-                let sSize = configured.size
-                let xOffset: CGFloat = (item.symbol == "play.fill") ? 2.0 : 0.0
-                let drawRect = NSRect(
-                    x: item.cx - sSize.width * 0.5 + xOffset,
-                    y: 256.0 - sSize.height * 0.5,
-                    width: sSize.width,
-                    height: sSize.height
-                )
-                configured.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1.0)
-            }
-        }
-
-        // Subtle action caption below the pill for the hovered zone
-        let labelText: String = {
-            switch hoverKind {
-            case .posterPrevious: return "PREVIOUS"
-            case .posterNext: return "NEXT SONG"
-            default: return isPlaying ? "PAUSE" : "PLAY"
-            }
-        }()
-        let captionBadgeRect = NSRect(x: 190, y: 170, width: 132, height: 28)
-        let badgePath = NSBezierPath(roundedRect: captionBadgeRect, xRadius: 14, yRadius: 14)
-        NSColor(calibratedWhite: 0.06, alpha: 0.76).setFill()
-        badgePath.fill()
-        NSColor.white.withAlphaComponent(0.18).setStroke()
-        badgePath.lineWidth = 1.0
-        badgePath.stroke()
-
-        let pStyle = NSMutableParagraphStyle()
-        pStyle.alignment = .center
-        (labelText as NSString).draw(
-            in: NSRect(x: 190, y: 174.5, width: 132, height: 20),
-            withAttributes: [
-                .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
-                .foregroundColor: warmGold,
-                .paragraphStyle: pStyle,
-                .kern: 1.1
-            ]
-        )
-
-        if let cg = ctx.makeImage() {
-            posterOverlayCache[cacheKey] = cg
-            return cg
-        }
-        return NSImage(size: NSSize(width: 4, height: 4)).cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        return armOrDiskChanged
     }
 
     private func pointerYaw(atViewPoint pt: CGPoint, in scnView: SCNView) -> Double? {
@@ -2859,20 +2692,6 @@ final class VinylSceneController: NSObject, SCNSceneRendererDelegate, @unchecked
 
         // Verify Urdu RTL word-by-word rendering on wall frame + 16:9 widescreen poster aspect framing
         controller.applyVinylDiscStyle(.matchScene, animated: false)
-
-        // Render hovered music poster controls preview cleanly over Listening Room
-        controller.applyConfiguration(preset: .listeningRoom, framing: .mid, transparent: false, metrics: .standardMacBook, animated: false)
-        controller.updateLyrics(LyricsPayload.demoLyrics, enabled: true, style: .editorial, syncOffset: 0.0, attribution: "Midnight Groove • iVinyl Studio")
-        controller.refreshFrameLyricsIfNeeded(atElapsed: 6.2, payload: LyricsPayload.demoLyrics, enabled: true, animated: false)
-        controller.setTurntableHover(.posterPlayPause, animated: false)
-        renderer.pointOfView = controller.cameraNode
-        let posterHoverImg = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
-        if let tiff = posterHoverImg.tiffRepresentation,
-           let rep = NSBitmapImageRep(data: tiff),
-           let png = rep.representation(using: .png, properties: [:]) {
-            try? png.write(to: directoryURL.appendingPathComponent("poster_controls_hover.png"))
-        }
-        controller.setTurntableHover(nil, animated: false)
         let urduLineText = "ہم بے اثر بھی اور بے قدر بھی"
         let urduWords = PhoneticLyricAligner.buildWordTimings(for: urduLineText, lineStart: 0.0, lineEnd: 4.0)
         let urduPayload = LyricsPayload(

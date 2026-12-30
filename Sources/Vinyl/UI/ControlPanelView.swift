@@ -13,11 +13,19 @@ struct ControlPanelView: View {
             VStack(alignment: .leading, spacing: 10) {
                 headerRow
                 nowPlayingCard
+                tabPicker
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 10) {
-                        sceneSection
-                        vinylPressingSection
-                        settingsCard
+                        switch state.selectedSettingsTab {
+                        case .scene:
+                            sceneSection
+                            vinylPressingSection
+                            sceneAppearanceCard
+                        case .lyrics:
+                            lyricsSettingsCard
+                        case .desktop:
+                            desktopControlsCard
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 6)
@@ -29,6 +37,49 @@ struct ControlPanelView: View {
         }
         .frame(minWidth: 344, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity, alignment: .top)
         .preferredColorScheme(.dark)
+    }
+
+    private var tabPicker: some View {
+        HStack(spacing: 4) {
+            ForEach(SettingsTab.allCases) { tab in
+                tabButton(for: tab)
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.055))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+        )
+    }
+
+    private func tabButton(for tab: SettingsTab) -> some View {
+        let isSelected = (state.selectedSettingsTab == tab)
+        let fg: Color = isSelected ? .white : Color(white: 0.62)
+        let bg: Color = isSelected ? Color.white.opacity(0.14) : Color.clear
+        return Button {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                state.selectedSettingsTab = tab
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: tab.iconName)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(tab.title)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+            }
+            .foregroundStyle(fg)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6.5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(bg)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Header
@@ -368,9 +419,9 @@ struct ControlPanelView: View {
         }
     }
 
-    // MARK: - Settings Card
+    // MARK: - Scene Appearance Card
 
-    private var settingsCard: some View {
+    private var sceneAppearanceCard: some View {
         VStack(spacing: 0) {
             toggleRow(
                 icon: "square.dashed",
@@ -380,61 +431,6 @@ struct ControlPanelView: View {
             rowDivider
 
             framingRow
-            rowDivider
-
-            toggleRow(
-                icon: "display",
-                title: "Desktop artwork",
-                isOn: $state.desktopArtworkEnabled
-            )
-            rowDivider
-
-            toggleRow(
-                icon: "text.quote",
-                title: "Desktop lyrics",
-                isOn: $state.desktopLyricsEnabled
-            )
-            if state.desktopLyricsEnabled {
-                rowDivider
-                lyricsStyleSection
-                rowDivider
-                lyricsSyncRow
-            }
-            rowDivider
-
-            toggleRow(
-                icon: "hand.tap",
-                title: "Desktop poster controls",
-                isOn: $state.desktopControlsEnabled
-            )
-            rowDivider
-
-            toggleRow(
-                icon: "waveform.badge.magnifyingglass",
-                title: "Auto-open on song",
-                isOn: $state.autoOpenOnSong
-            )
-            rowDivider
-
-            toggleRow(
-                icon: "moon.zzz",
-                title: "Quit after 1m paused",
-                isOn: $state.autoQuitWhenPaused
-            )
-            rowDivider
-
-            toggleRow(
-                icon: "pause.circle",
-                title: "Hide artwork on pause",
-                isOn: $state.hideArtworkOnPause
-            )
-            rowDivider
-
-            toggleRow(
-                icon: "power",
-                title: "Launch at login",
-                isOn: $state.launchAtLogin
-            )
         }
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -444,6 +440,194 @@ struct ControlPanelView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
         )
+    }
+
+    // MARK: - Dedicated Lyrics Settings Tab
+
+    private var lyricsSettingsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 0) {
+                toggleRow(
+                    icon: "text.quote",
+                    title: "Show lyrics on desktop",
+                    isOn: $state.desktopLyricsEnabled
+                )
+                rowDivider
+                lyricsSyncRow
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(0.045))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+            )
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("Instagram Lyrics Formats")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color(white: 0.76))
+                    Spacer()
+                    Text("\(LyricDisplayStyle.allCases.count) styles")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color(red: 0.95, green: 0.86, blue: 0.68))
+                }
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(LyricDisplayStyle.allCases) { style in
+                        let selected = state.lyricStyle == style
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                state.lyricStyle = style
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: style.iconName)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(selected ? Color(red: 0.95, green: 0.86, blue: 0.68) : Color(white: 0.58))
+                                    Text(style.displayName)
+                                        .font(stylePreviewFont(for: style, selected: selected))
+                                        .foregroundStyle(selected ? Color.white : Color(white: 0.82))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    if selected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(Color(red: 0.95, green: 0.86, blue: 0.68))
+                                    }
+                                }
+                                Text(styleSubtitle(for: style))
+                                    .font(.system(size: 10, weight: .regular))
+                                    .foregroundStyle(Color(white: 0.52))
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(selected ? Color.white.opacity(0.13) : Color.white.opacity(0.04))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .stroke(selected ? Color(red: 0.95, green: 0.86, blue: 0.68).opacity(0.45) : Color.white.opacity(0.07), lineWidth: 0.85)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color(white: 0.50))
+                    .padding(.top, 1)
+                Text("Room scenes frame lyrics inside the wall artwork; Turntable & Transparent modes float lyrics cleanly below the deck. Sync adjustments save automatically per song.")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(Color(white: 0.56))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.035))
+            )
+        }
+    }
+
+    private func styleSubtitle(for style: LyricDisplayStyle) -> String {
+        switch style {
+        case .editorial: return "Classic serif italic · 3 lines"
+        case .karaoke: return "Word-by-word highlight"
+        case .typewriter: return "Reel monospace cursor"
+        case .neon: return "Luminous glow headline"
+        case .card: return "Frosted story lyric card"
+        case .minimal: return "Subtle floating caption"
+        }
+    }
+
+    // MARK: - Desktop & Behavior Controls Tab
+
+    private var desktopControlsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 0) {
+                toggleRow(
+                    icon: "display",
+                    title: "Desktop artwork",
+                    isOn: $state.desktopArtworkEnabled
+                )
+                rowDivider
+
+                toggleRow(
+                    icon: "display.2",
+                    title: "Show on all displays",
+                    isOn: $state.showOnAllDisplays
+                )
+                rowDivider
+
+                toggleRow(
+                    icon: "hand.tap",
+                    title: "Home Desktop touch zones",
+                    isOn: $state.desktopControlsEnabled
+                )
+                rowDivider
+
+                toggleRow(
+                    icon: "waveform.badge.magnifyingglass",
+                    title: "Auto-open on song",
+                    isOn: $state.autoOpenOnSong
+                )
+                rowDivider
+
+                toggleRow(
+                    icon: "moon.zzz",
+                    title: "Quit after 1m paused",
+                    isOn: $state.autoQuitWhenPaused
+                )
+                rowDivider
+
+                toggleRow(
+                    icon: "pause.circle",
+                    title: "Hide artwork on pause",
+                    isOn: $state.hideArtworkOnPause
+                )
+                rowDivider
+
+                toggleRow(
+                    icon: "power",
+                    title: "Launch at login",
+                    isOn: $state.launchAtLogin
+                )
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(0.045))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+            )
+
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "record.circle")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color(red: 0.95, green: 0.86, blue: 0.68))
+                    .padding(.top, 1)
+                Text("On Home Desktop (without covering icons/art): click Left side of album poster = Previous · Center = Play/Pause · Right = Next · drag/click tonearm to spin or stop.")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(Color(white: 0.60))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.035))
+            )
+        }
     }
 
     private func toggleRow(icon: String, title: String, isOn: Binding<Bool>) -> some View {

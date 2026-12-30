@@ -89,6 +89,30 @@ enum FramingMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case scene
+    case lyrics
+    case desktop
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .scene: return "Scene"
+        case .lyrics: return "Lyrics"
+        case .desktop: return "Controls"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .scene: return "photo"
+        case .lyrics: return "text.quote"
+        case .desktop: return "slider.horizontal.3"
+        }
+    }
+}
+
 enum LyricDisplayStyle: String, CaseIterable, Identifiable, Codable {
     case editorial
     case karaoke
@@ -296,6 +320,7 @@ final class VinylState: ObservableObject {
     @Published var lyrics: LyricsPayload? = nil
     @Published var lyricSyncOffset: Double = 0.0
     @Published var demoModeActive: Bool = false
+    @Published var selectedSettingsTab: SettingsTab = .scene
     @Published var sceneThumbnails: [VinylScenePreset: NSImage] = [:]
     private var trackSyncOffsets: [String: Double] = [:]
 

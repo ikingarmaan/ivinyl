@@ -2,7 +2,7 @@
   <img src="Resources/AppIcon.png" alt="iVinyl App Icon" width="112" />
   <h1>iVinyl for macOS</h1>
   <p>
-    <strong>A native, photorealistic 3D turntable living on your Mac desktop — complete with interactive tonearm physics, integrated album poster playback controls, high-resolution sleeves, and word-synced lyrics.</strong>
+    <strong>A native, photorealistic 3D turntable living on your Mac desktop — complete with interactive tonearm physics, invisible Home-Desktop poster playback zones, high-resolution sleeves, and word-synced lyrics.</strong>
   </p>
 
   <p>
@@ -34,7 +34,7 @@
 <summary>Verify DMG Checksum (SHA-256)</summary>
 
 ```text
-9f76dac584b982c4c34f40b53fb0dc8899756b55125e87cf4f004de77cf13029  iVinyl-1.0.0-macOS.dmg
+bd8408b0a6e2f010f26f19eb1a131c149ecb80a0d69f45eb374e060f87ef269c  iVinyl-1.0.0-macOS.dmg
 ```
 
 </details>
@@ -46,14 +46,9 @@
 ### 1. Tactile 3D Turntable Physics & Draggable Tonearm
 - Smooth **33⅓ RPM** platter spin with realistic motor spin-up and inertia coast-down.
 - Real anisotropic radial vinyl groove highlights, spinning center label mapped to the playing track's artwork, and an articulated S-curved tonearm that tracks playback progress.
-- **Integrated Music Poster Controls:** Hover over the leaning 3D album cover on your Home Desktop to reveal frosted transport controls directly on the artwork — click the **left edge** for **Previous**, **center** for **Play / Pause**, or **right edge** for **Next Song**. At rest, the album cover remains completely unobstructed.
-- **Home-Desktop-Only Interactivity:** Poster and tonearm controls stay active strictly when viewing your Home Desktop wallpaper and instantly yield to click-through whenever another app or Finder window covers the desktop, so foreground work is never interrupted.
+- **Zero-Clutter Invisible Album Poster Controls:** Keep your 3D album cover 100% pure with zero overlaid buttons — simply click the **left third** of the poster for **Previous**, **center** for **Play / Pause**, or **right third** for **Next Song**.
+- **Home-Desktop-Only Interactivity:** Poster and tonearm touch zones activate strictly when your Home Desktop is exposed and automatically turn click-through whenever another app or Finder window is open, so foreground work is never interrupted.
 - **Interactive On-Desktop Vinyl Control:** Grab and drop the tonearm onto the spinning record on your desktop to **play**, or lift and swing it back to the rest cradle to **pause**; pausing halts the platter cleanly.
-
-<p align="center">
-  <img src="docs/screenshots/poster-controls.jpg" alt="Integrated 3-Zone Playback Controls on 3D Album Poster" width="76%" />
-  <br /><sub>Integrated Previous · Play/Pause · Next overlay fades in on Home Desktop hover and vanishes cleanly at rest</sub>
-</p>
 
 ### 2. Universal Now Playing Sync & High-Res Cover Art
 - Syncs automatically across **Spotify**, **Apple Music**, **Safari**, **Chrome**, **Dia**, **Arc**, **Brave**, **Firefox**, **TIDAL**, **IINA**, **VLC**, **QuickTime**, **Roon**, and any macOS Now Playing source via an internal `MediaRemote` adapter (`NativeMediaBridge`) requiring **no Accessibility or Screen Recording permissions**.
@@ -62,9 +57,9 @@
 
 ### 3. Beat-Accurate Word-Synced Lyrics (6 Formats)
 - Multi-source lyric pipeline combining **LRCLIB**, **NetEase YRC word-level karaoke**, **Genius**, and **YouTube audio timedtext** with cross-script **phonetic Dynamic Time Warping (DTW)** alignment across **English, Hindi, Urdu (RTL), and Romanized lyrics**.
-- Switch live between **6 Instagram-inspired lyric styles** right from the menu bar or settings window:
+- Switch live between **6 Instagram-inspired lyric styles** right from the **Lyrics** tab in Settings or the menu bar:
   - **Editorial** · **Karaoke** · **Typewriter** · **Neon** · **Story Card** · **Minimal**
-- Includes live timing trim (`±100ms` sync offset) saved per listening setup and debounced track transitions so rapid skips never display mismatched lyrics.
+- Includes live **Lyrics sync** timing nudges (`±0.25s`, saved automatically per track) and debounced track transitions so rapid skips never display mismatched lyrics.
 
 <p align="center">
   <table>
@@ -130,7 +125,18 @@ And customize any scene independently with **7 vinyl disc finishes**: `Auto` · 
 - **0% Idle GPU Usage While Open:** Halts SceneKit rendering immediately when paused (after brisk platter brake & tonearm return), locked, asleep, or covered by fullscreen apps, backed by bounded LRU caches and wake recovery.
 
 <p align="center">
-  <img src="docs/screenshots/control-panel.jpg" alt="iVinyl Resizable Settings Window" width="380" />
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/control-panel.jpg" alt="iVinyl Scene & Pressing Settings" width="320" />
+        <br /><sub><b>Scene Tab</b> — 9 3D spaces, 7 pressings & camera framing</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/control-panel-lyrics.jpg" alt="iVinyl Lyrics Format & Sync Settings" width="320" />
+        <br /><sub><b>Lyrics Tab</b> — All 6 Instagram formats & per-song sync offset</sub>
+      </td>
+    </tr>
+  </table>
 </p>
 
 ---

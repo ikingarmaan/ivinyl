@@ -142,8 +142,8 @@ final class DesktopWallpaperManager {
             }
         }
 
-        // Lightweight fullscreen coverage check every 2.0s (no pixel capture, geometry only)
-        occlusionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        // Geometry-only Home Desktop & fullscreen coverage monitor (0 pixel capture, zero idle GPU)
+        occlusionTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if VinylState.shared.shouldShowDesktopWallpaper {
@@ -155,6 +155,7 @@ final class DesktopWallpaperManager {
         }
 
         installDesktopTonearmMonitor()
+        refreshInteractiveHoverFromCursor()
     }
 
     func stop() {
@@ -208,22 +209,23 @@ final class DesktopWallpaperManager {
         }
 
         let mouseLoc = NSEvent.mouseLocation
-        guard isOnHomeDesktopScreen(atScreenPoint: mouseLoc) else {
-            clearDesktopInteractionHover()
-            return
-        }
+        let primaryScreen = NSScreen.screens.first(where: { $0.frame.contains(mouseLoc) }) ?? NSScreen.main ?? NSScreen.screens.first
+        let homeExposed = primaryScreen.map { isHomeDesktopExposed(on: $0) } ?? false
+        let cursorOnHomeDesktop = homeExposed && !MenuBarController.shared.isPointInsideControlWindow(mouseLoc)
 
         var matchedWin: DesktopWallpaperWindow?
         var matchedKind: VinylSceneController.TurntableHitKind?
 
-        for win in windows.values where win.frame.contains(mouseLoc) {
-            let localPt = CGPoint(x: mouseLoc.x - win.frame.minX, y: mouseLoc.y - win.frame.minY)
-            let zones = sceneController.projectedInteractiveZones(in: win.scnView)
-            guard zones.contains(where: { $0.contains(localPt) }) else { continue }
-            if let kind = sceneController.hitKind(atViewPoint: localPt, in: win.scnView) {
-                matchedWin = win
-                matchedKind = kind
-                break
+        if cursorOnHomeDesktop {
+            for win in windows.values where win.frame.contains(mouseLoc) {
+                let localPt = CGPoint(x: mouseLoc.x - win.frame.minX, y: mouseLoc.y - win.frame.minY)
+                let zones = sceneController.projectedInteractiveZones(in: win.scnView)
+                guard zones.contains(where: { $0.contains(localPt) }) else { continue }
+                if let kind = sceneController.hitKind(atViewPoint: localPt, in: win.scnView) {
+                    matchedWin = win
+                    matchedKind = kind
+                    break
+                }
             }
         }
 
@@ -235,9 +237,9 @@ final class DesktopWallpaperManager {
             }
         }
 
-        sceneController.setTurntableHover(matchedKind)
-        if matchedKind != nil {
-            nudgeRenderLoop(duration: 0.4)
+        let changed = sceneController.setTurntableHover(matchedKind)
+        if changed {
+            nudgeRenderLoop(duration: 0.45)
         }
     }
 
@@ -245,29 +247,32 @@ final class DesktopWallpaperManager {
         for win in windows.values {
             win.setTonearmInteractiveActive(false, cursorKind: nil)
         }
-        sceneController.setTurntableHover(nil)
+        let changed = sceneController.setTurntableHover(nil)
+        if changed {
+            nudgeRenderLoop(duration: 0.45)
+        }
     }
 
-    private func isOnHomeDesktopScreen(atScreenPoint pt: NSPoint) -> Bool {
-        if MenuBarController.shared.isPointInsideControlWindow(pt) {
-            return false
-        }
-
-        let frontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.lowercased() ?? ""
-        let isHomeAppActive = (frontBundleID == "com.apple.finder") || (frontBundleID == "com.armank.vinyl")
-
+    private func isHomeDesktopExposed(on screen: NSScreen) -> Bool {
         guard let primaryHeight = NSScreen.screens.first?.frame.height,
               let infoList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return isHomeAppActive
+            let frontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.lowercased() ?? ""
+            return (frontBundleID == "com.apple.finder") || (frontBundleID == "com.armank.vinyl")
         }
 
-        let quartzPt = CGPoint(x: pt.x, y: primaryHeight - pt.y)
+        let vf = screen.visibleFrame
+        let qVisible = CGRect(
+            x: vf.minX,
+            y: primaryHeight - vf.maxY,
+            width: vf.width,
+            height: vf.height
+        )
+        let visibleArea = max(1.0, qVisible.width * qVisible.height)
+        let screenArea = max(1.0, screen.frame.width * screen.frame.height)
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let primaryScreenArea = max(1.0, (NSScreen.screens.first?.frame.width ?? 1440.0) * primaryHeight)
-        var hasVisibleOtherAppWindow = false
 
         for entry in infoList {
-            guard let layer = entry[kCGWindowLayer as String] as? Int, layer >= 0 else { continue }
+            guard let layer = entry[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
             guard let alpha = entry[kCGWindowAlpha as String] as? Double, alpha > 0.05 else { continue }
             guard let bd = entry[kCGWindowBounds as String] as? [String: Any],
                   let r = CGRect(dictionaryRepresentation: bd as CFDictionary) else { continue }
@@ -276,26 +281,31 @@ final class DesktopWallpaperManager {
             if pid == ownPID { continue }
 
             let ownerName = (entry[kCGWindowOwnerName as String] as? String) ?? ""
-            if ownerName == "Dock" || ownerName == "Window Server" || ownerName == "Control Center" || ownerName == "Wallpaper" {
+            if ownerName == "Dock"
+                || ownerName == "Window Server"
+                || ownerName == "Control Center"
+                || ownerName == "Wallpaper"
+                || ownerName == "WindowManager"
+                || ownerName == "Notification Centre" {
                 continue
             }
 
-            if layer == 0 && r.width > 40 && r.height > 40 {
-                let isFinderDesktopBackdrop = (ownerName == "Finder") && ((r.width * r.height) / primaryScreenArea > 0.94)
-                if isFinderDesktopBackdrop { continue }
-                if r.contains(quartzPt) {
-                    return false
-                }
-                if ownerName != "Finder" {
-                    hasVisibleOtherAppWindow = true
-                }
-            } else if layer > 0 && layer < 25 && r.contains(quartzPt) {
+            let isFinderDesktopBackdrop = (ownerName == "Finder") && ((r.width * r.height) / screenArea > 0.94)
+            if isFinderDesktopBackdrop { continue }
+
+            let clipped = r.intersection(qVisible)
+            guard !clipped.isNull, clipped.width > 44, clipped.height > 44 else {
+                // Ignores windows tucked off-screen during Reveal Desktop (e.g. y = 888) or tiny helper windows
+                continue
+            }
+
+            let coveredFraction = (clipped.width * clipped.height) / visibleArea
+            if coveredFraction > 0.03 {
                 return false
             }
         }
 
-        // Only enable desktop poster/turntable controls on Home Desktop (Finder active or no other app windows open)
-        return isHomeAppActive || !hasVisibleOtherAppWindow
+        return true
     }
 
     func setTonearmDragging(_ dragging: Bool) {
@@ -549,7 +559,7 @@ final class DesktopWallpaperWindow: NSWindow {
         )
         self.tonearmPanel = NonActivatingDesktopPanel(
             contentRect: screen.frame,
-            levelOffset: 2
+            level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 3)
         )
         self.tonearmInteractionView.autoresizingMask = [.width, .height]
         self.tonearmPanel.contentView = tonearmInteractionView
@@ -658,24 +668,27 @@ final class DesktopWallpaperWindow: NSWindow {
 }
 
 private final class NonActivatingDesktopPanel: NSPanel {
-    init(contentRect: CGRect, levelOffset: Int) {
+    private let targetLevel: NSWindow.Level
+
+    init(contentRect: CGRect, level: NSWindow.Level) {
+        self.targetLevel = level
         super.init(
             contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        self.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + levelOffset)
         self.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         self.becomesKeyOnlyIfNeeded = true
-        self.isFloatingPanel = false
         self.isOpaque = false
         self.backgroundColor = .clear
         self.hasShadow = false
         self.canHide = false
         self.hidesOnDeactivate = false
+        self.acceptsMouseMovedEvents = true
         self.animationBehavior = .none
         self.isReleasedWhenClosed = false
+        self.level = targetLevel
     }
 
     override var canBecomeKey: Bool { false }
@@ -830,7 +843,7 @@ private final class TonearmInteractionView: NSView {
 
     override func mouseExited(with event: NSEvent) {
         guard !isDragging else { return }
-        sceneController.setTurntableHover(nil)
+        DesktopWallpaperManager.shared.refreshInteractiveHoverFromCursor()
         currentCursorKind = nil
         NSCursor.arrow.set()
     }
