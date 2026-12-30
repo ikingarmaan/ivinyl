@@ -296,7 +296,6 @@ final class VinylState: ObservableObject {
     @Published var lyrics: LyricsPayload? = nil
     @Published var lyricSyncOffset: Double = 0.0
     @Published var demoModeActive: Bool = false
-    @Published var tonearmHintText: String? = nil
     @Published var sceneThumbnails: [VinylScenePreset: NSImage] = [:]
     private var trackSyncOffsets: [String: Double] = [:]
 
@@ -405,22 +404,10 @@ final class VinylState: ObservableObject {
         demoModeActive.toggle()
     }
 
-    private var styleHintTask: Task<Void, Never>?
-
     func cycleLyricStyle() {
         let all = LyricDisplayStyle.allCases
         guard let idx = all.firstIndex(of: lyricStyle) else { return }
-        let next = all[(idx + 1) % all.count]
-        lyricStyle = next
-        tonearmHintText = "Lyrics Format: \(next.displayName)"
-        styleHintTask?.cancel()
-        styleHintTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard let self, !Task.isCancelled else { return }
-            if self.tonearmHintText?.hasPrefix("Lyrics Format:") == true {
-                self.tonearmHintText = nil
-            }
-        }
+        lyricStyle = all[(idx + 1) % all.count]
     }
 
     func requestPlay() {

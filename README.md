@@ -2,7 +2,7 @@
   <img src="Resources/AppIcon.png" alt="iVinyl App Icon" width="112" />
   <h1>iVinyl for macOS</h1>
   <p>
-    <strong>A native, photorealistic 3D turntable living on your Mac desktop — complete with interactive tonearm physics, high-resolution album sleeves, floating transport controls, and word-synced lyrics.</strong>
+    <strong>A native, photorealistic 3D turntable living on your Mac desktop — complete with interactive tonearm physics, integrated album poster playback controls, high-resolution sleeves, and word-synced lyrics.</strong>
   </p>
 
   <p>
@@ -34,7 +34,7 @@
 <summary>Verify DMG Checksum (SHA-256)</summary>
 
 ```text
-37540870583fdce52507dfe50e6f3158d9bbb1fcce5cd29a33ddccc4494466fb  iVinyl-1.0.0-macOS.dmg
+9f76dac584b982c4c34f40b53fb0dc8899756b55125e87cf4f004de77cf13029  iVinyl-1.0.0-macOS.dmg
 ```
 
 </details>
@@ -46,8 +46,14 @@
 ### 1. Tactile 3D Turntable Physics & Draggable Tonearm
 - Smooth **33⅓ RPM** platter spin with realistic motor spin-up and inertia coast-down.
 - Real anisotropic radial vinyl groove highlights, spinning center label mapped to the playing track's artwork, and an articulated S-curved tonearm that tracks playback progress.
-- **Interactive On-Desktop Vinyl Control:** Grab and drop the tonearm onto the spinning record on your desktop to **play**, or lift and swing it back to the rest cradle to **pause**.
-- Ultra-minimal **auto-hiding vertical dock along the left edge** (`50pt` wide) that appears smoothly on cursor movement and tucks away when idle — featuring a rotating mini vinyl disc, circular progress ring, animated micro-equalizer bars, vertical scrub rail, and spring slide-out track card on hover.
+- **Integrated Music Poster Controls:** Hover over the leaning 3D album cover on your Home Desktop to reveal frosted transport controls directly on the artwork — click the **left edge** for **Previous**, **center** for **Play / Pause**, or **right edge** for **Next Song**. At rest, the album cover remains completely unobstructed.
+- **Home-Desktop-Only Interactivity:** Poster and tonearm controls stay active strictly when viewing your Home Desktop wallpaper and instantly yield to click-through whenever another app or Finder window covers the desktop, so foreground work is never interrupted.
+- **Interactive On-Desktop Vinyl Control:** Grab and drop the tonearm onto the spinning record on your desktop to **play**, or lift and swing it back to the rest cradle to **pause**; pausing halts the platter cleanly.
+
+<p align="center">
+  <img src="docs/screenshots/poster-controls.jpg" alt="Integrated 3-Zone Playback Controls on 3D Album Poster" width="76%" />
+  <br /><sub>Integrated Previous · Play/Pause · Next overlay fades in on Home Desktop hover and vanishes cleanly at rest</sub>
+</p>
 
 ### 2. Universal Now Playing Sync & High-Res Cover Art
 - Syncs automatically across **Spotify**, **Apple Music**, **Safari**, **Chrome**, **Dia**, **Arc**, **Brave**, **Firefox**, **TIDAL**, **IINA**, **VLC**, **QuickTime**, **Roon**, and any macOS Now Playing source via an internal `MediaRemote` adapter (`NativeMediaBridge`) requiring **no Accessibility or Screen Recording permissions**.
@@ -56,7 +62,7 @@
 
 ### 3. Beat-Accurate Word-Synced Lyrics (6 Formats)
 - Multi-source lyric pipeline combining **LRCLIB**, **NetEase YRC word-level karaoke**, **Genius**, and **YouTube audio timedtext** with cross-script **phonetic Dynamic Time Warping (DTW)** alignment across **English, Hindi, Urdu (RTL), and Romanized lyrics**.
-- Switch live between **6 Instagram-inspired lyric styles** right from the desktop pill, menu bar, or settings window:
+- Switch live between **6 Instagram-inspired lyric styles** right from the menu bar or settings window:
   - **Editorial** · **Karaoke** · **Typewriter** · **Neon** · **Story Card** · **Minimal**
 - Includes live timing trim (`±100ms` sync offset) saved per listening setup and debounced track transitions so rapid skips never display mismatched lyrics.
 
@@ -176,9 +182,9 @@ ivinyl/
     ├── CMediaClassifier/          # Shared C classifier filtering movies, TV episodes, tutorials & podcasts from songs
     └── Vinyl/
         ├── App/                   # App entry point, 1m pause auto-quit lifecycle, --test-match & --render-audit
-        ├── Desktop/               # Multi-display desktop window layer, cursor auto-hide & tonearm interaction
+        ├── Desktop/               # Multi-display desktop window layer, Home-Desktop gating & poster/tonearm hit-testing
         ├── Models/                # Observable state, scenes, vinyl pressings, lyric styles & persistence
         ├── Rendering/             # Procedural 3D SceneKit PBR rooms, vinyl textures & lyric frame renderer
         ├── Services/              # Media bridge client, LaunchAgent watcher sync, artwork & lyrics pipeline
-        └── UI/                    # Menu bar controller, resizable settings panel & minimal vertical control dock
+        └── UI/                    # Menu bar controller, resizable settings panel & desktop lyrics overlay
 ```

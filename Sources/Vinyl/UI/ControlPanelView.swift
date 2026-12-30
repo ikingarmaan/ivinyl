@@ -403,8 +403,8 @@ struct ControlPanelView: View {
             rowDivider
 
             toggleRow(
-                icon: "play.rectangle",
-                title: "On-screen controls",
+                icon: "hand.tap",
+                title: "Desktop poster controls",
                 isOn: $state.desktopControlsEnabled
             )
             rowDivider

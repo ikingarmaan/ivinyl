@@ -19,17 +19,10 @@ final class DesktopWallpaperManager {
     private var settleTimer: Timer?
     private var powerResumeDeadline: Date = .distantPast
     private var globalMouseMoveMonitor: Any?
-    private var localMouseMoveMonitor: Any?
-    private var controlsHideTimer: Timer?
-    private var controlsRevealDeadline: Date = .distantPast
-    private var isControlsRevealed = true
-    private var lastObservedCursorPoint: NSPoint = .zero
     private var isDraggingTonearm = false
     private var ncObservers: [NSObjectProtocol] = []
     private var wsObservers: [NSObjectProtocol] = []
     private var dncObservers: [NSObjectProtocol] = []
-
-    nonisolated private static let controlsAutoHideDelay: TimeInterval = 2.8
 
     private init() {
         setupObservers()
@@ -92,23 +85,6 @@ final class DesktopWallpaperManager {
             }
             .store(in: &cancellables)
 
-        state.$tonearmHintText
-            .sink { [weak self] hint in
-                if let hint, !hint.isEmpty {
-                    self?.pokeControlsAutoHide(duration: 2.4)
-                }
-            }
-            .store(in: &cancellables)
-
-        state.$desktopControlsEnabled
-            .dropFirst()
-            .sink { [weak self] enabled in
-                if enabled {
-                    self?.pokeControlsAutoHide(duration: 2.8)
-                }
-            }
-            .store(in: &cancellables)
-
         Publishers.CombineLatest4(
             state.$desktopArtworkEnabled,
             state.$desktopLyricsEnabled,
@@ -130,6 +106,7 @@ final class DesktopWallpaperManager {
             )
             self.rebuildScreensIfNeeded()
             self.updateVisibilityAndPlayback()
+            self.refreshInteractiveHoverFromCursor()
         }
         .store(in: &cancellables)
 
@@ -156,7 +133,6 @@ final class DesktopWallpaperManager {
         )
         // Brief initial frame draw, then settle immediately to 0% idle GPU if nothing is playing
         nudgeRenderLoop(duration: 0.5)
-        pokeControlsAutoHide(duration: 3.4)
 
         let initialSample = state.effectiveTrack.artwork
         DispatchQueue.global(qos: .userInitiated).async {
@@ -173,6 +149,7 @@ final class DesktopWallpaperManager {
                 if VinylState.shared.shouldShowDesktopWallpaper {
                     self.checkFullscreenCoverage()
                     self.updateVisibilityAndPlayback()
+                    self.refreshInteractiveHoverFromCursor()
                 }
             }
         }
@@ -185,15 +162,9 @@ final class DesktopWallpaperManager {
         occlusionTimer = nil
         settleTimer?.invalidate()
         settleTimer = nil
-        controlsHideTimer?.invalidate()
-        controlsHideTimer = nil
         if let monitor = globalMouseMoveMonitor {
             NSEvent.removeMonitor(monitor)
             globalMouseMoveMonitor = nil
-        }
-        if let localMonitor = localMouseMoveMonitor {
-            NSEvent.removeMonitor(localMonitor)
-            localMouseMoveMonitor = nil
         }
         cancellables.removeAll()
         for token in ncObservers { NotificationCenter.default.removeObserver(token) }
@@ -211,98 +182,44 @@ final class DesktopWallpaperManager {
     }
 
     private func installDesktopTonearmMonitor() {
-        lastObservedCursorPoint = NSEvent.mouseLocation
         if globalMouseMoveMonitor == nil {
             globalMouseMoveMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
                 if Thread.isMainThread {
                     MainActor.assumeIsolated { [weak self] in
-                        self?.handleCursorActivity()
+                        self?.refreshInteractiveHoverFromCursor()
                     }
                 } else {
                     Task { @MainActor [weak self] in
-                        self?.handleCursorActivity()
+                        self?.refreshInteractiveHoverFromCursor()
                     }
                 }
             }
         }
-        if localMouseMoveMonitor == nil {
-            localMouseMoveMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
-                if Thread.isMainThread {
-                    MainActor.assumeIsolated { [weak self] in
-                        self?.handleCursorActivity()
-                    }
-                }
-                return event
-            }
-        }
     }
 
-    private func handleCursorActivity() {
-        let loc = NSEvent.mouseLocation
-        if hypot(loc.x - lastObservedCursorPoint.x, loc.y - lastObservedCursorPoint.y) >= 2.0 {
-            lastObservedCursorPoint = loc
-            pokeControlsAutoHide()
-        }
-        refreshTonearmHoverFromCursor()
-    }
-
-    private func pokeControlsAutoHide(duration: TimeInterval = DesktopWallpaperManager.controlsAutoHideDelay) {
+    func refreshInteractiveHoverFromCursor() {
+        guard !isDraggingTonearm else { return }
         guard VinylState.shared.shouldShowDesktopControls,
               !isScreenLocked,
               !isDisplayAsleep,
               !isCoveredByFullscreenApp else {
-            return
-        }
-        controlsRevealDeadline = Date().addingTimeInterval(duration)
-        if !isControlsRevealed {
-            isControlsRevealed = true
-            updateVisibilityAndPlayback()
-        }
-        scheduleControlsHideCheckIfNeeded()
-    }
-
-    private func scheduleControlsHideCheckIfNeeded() {
-        guard controlsHideTimer == nil else { return }
-        let wait = max(0.35, controlsRevealDeadline.timeIntervalSinceNow)
-        controlsHideTimer = Timer.scheduledTimer(withTimeInterval: wait + 0.04, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.controlsHideTimer = nil
-                let hoveringControls = self.windows.values.contains { $0.isControlsInteracting }
-                let hintActive = !(VinylState.shared.tonearmHintText?.isEmpty ?? true)
-                if hoveringControls || self.isDraggingTonearm || hintActive {
-                    self.controlsRevealDeadline = Date().addingTimeInterval(1.1)
-                    self.scheduleControlsHideCheckIfNeeded()
-                } else if self.controlsRevealDeadline.timeIntervalSinceNow > 0.08 {
-                    self.scheduleControlsHideCheckIfNeeded()
-                } else {
-                    self.isControlsRevealed = false
-                    self.updateVisibilityAndPlayback()
-                }
-            }
-        }
-    }
-
-    private func refreshTonearmHoverFromCursor() {
-        guard !isDraggingTonearm else { return }
-        guard VinylState.shared.shouldShowDesktopWallpaper, !isScreenLocked, !isDisplayAsleep, !isCoveredByFullscreenApp else {
-            for win in windows.values {
-                win.setTonearmInteractiveActive(false, cursorKind: nil)
-            }
-            sceneController.setTurntableHover(nil)
-            if VinylState.shared.tonearmHintText != nil { VinylState.shared.tonearmHintText = nil }
+            clearDesktopInteractionHover()
             return
         }
 
         let mouseLoc = NSEvent.mouseLocation
+        guard isOnHomeDesktopScreen(atScreenPoint: mouseLoc) else {
+            clearDesktopInteractionHover()
+            return
+        }
+
         var matchedWin: DesktopWallpaperWindow?
         var matchedKind: VinylSceneController.TurntableHitKind?
 
         for win in windows.values where win.frame.contains(mouseLoc) {
             let localPt = CGPoint(x: mouseLoc.x - win.frame.minX, y: mouseLoc.y - win.frame.minY)
-            let zone = sceneController.projectedTurntableZoneRect(in: win.scnView)
-            guard zone.contains(localPt) else { continue }
-            guard !isCursorCoveredByForegroundWindow(atScreenPoint: mouseLoc) else { continue }
+            let zones = sceneController.projectedInteractiveZones(in: win.scnView)
+            guard zones.contains(where: { $0.contains(localPt) }) else { continue }
             if let kind = sceneController.hitKind(atViewPoint: localPt, in: win.scnView) {
                 matchedWin = win
                 matchedKind = kind
@@ -320,47 +237,65 @@ final class DesktopWallpaperManager {
 
         sceneController.setTurntableHover(matchedKind)
         if matchedKind != nil {
-            nudgeRenderLoop(duration: 0.6)
-            let isPlaying = VinylState.shared.effectiveTrack.isPlaying
-            switch matchedKind! {
-            case .tonearm:
-                VinylState.shared.tonearmHintText = isPlaying ? "Drag arm away or click to pause" : "Drag arm onto disk or click to play"
-            case .vinylDisc, .powerButton:
-                VinylState.shared.tonearmHintText = isPlaying ? "Click disk to pause" : "Click disk to play"
-            }
-        } else if VinylState.shared.tonearmHintText != nil {
-            VinylState.shared.tonearmHintText = nil
+            nudgeRenderLoop(duration: 0.4)
         }
     }
 
-    private func isCursorCoveredByForegroundWindow(atScreenPoint pt: NSPoint) -> Bool {
-        guard let primaryHeight = NSScreen.screens.first?.frame.height,
-              let infoList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+    private func clearDesktopInteractionHover() {
+        for win in windows.values {
+            win.setTonearmInteractiveActive(false, cursorKind: nil)
+        }
+        sceneController.setTurntableHover(nil)
+    }
+
+    private func isOnHomeDesktopScreen(atScreenPoint pt: NSPoint) -> Bool {
+        if MenuBarController.shared.isPointInsideControlWindow(pt) {
             return false
         }
+
+        let frontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.lowercased() ?? ""
+        let isHomeAppActive = (frontBundleID == "com.apple.finder") || (frontBundleID == "com.armank.vinyl")
+
+        guard let primaryHeight = NSScreen.screens.first?.frame.height,
+              let infoList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return isHomeAppActive
+        }
+
         let quartzPt = CGPoint(x: pt.x, y: primaryHeight - pt.y)
         let ownPID = ProcessInfo.processInfo.processIdentifier
+        let primaryScreenArea = max(1.0, (NSScreen.screens.first?.frame.width ?? 1440.0) * primaryHeight)
+        var hasVisibleOtherAppWindow = false
+
         for entry in infoList {
             guard let layer = entry[kCGWindowLayer as String] as? Int, layer >= 0 else { continue }
             guard let alpha = entry[kCGWindowAlpha as String] as? Double, alpha > 0.05 else { continue }
-            if let pid = entry[kCGWindowOwnerPID as String] as? Int32, pid == ownPID {
-                // Allow Vinyl's own floating settings/controls panel to block the turntable beneath it
-                if layer >= 0 {
-                    if let bd = entry[kCGWindowBounds as String] as? [String: Any],
-                       let r = CGRect(dictionaryRepresentation: bd as CFDictionary),
-                       r.contains(quartzPt) {
-                        return true
-                    }
-                }
+            guard let bd = entry[kCGWindowBounds as String] as? [String: Any],
+                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary) else { continue }
+
+            let pid = (entry[kCGWindowOwnerPID as String] as? Int32) ?? 0
+            if pid == ownPID { continue }
+
+            let ownerName = (entry[kCGWindowOwnerName as String] as? String) ?? ""
+            if ownerName == "Dock" || ownerName == "Window Server" || ownerName == "Control Center" || ownerName == "Wallpaper" {
                 continue
             }
-            if let bd = entry[kCGWindowBounds as String] as? [String: Any],
-               let r = CGRect(dictionaryRepresentation: bd as CFDictionary),
-               r.contains(quartzPt) {
-                return true
+
+            if layer == 0 && r.width > 40 && r.height > 40 {
+                let isFinderDesktopBackdrop = (ownerName == "Finder") && ((r.width * r.height) / primaryScreenArea > 0.94)
+                if isFinderDesktopBackdrop { continue }
+                if r.contains(quartzPt) {
+                    return false
+                }
+                if ownerName != "Finder" {
+                    hasVisibleOtherAppWindow = true
+                }
+            } else if layer > 0 && layer < 25 && r.contains(quartzPt) {
+                return false
             }
         }
-        return false
+
+        // Only enable desktop poster/turntable controls on Home Desktop (Finder active or no other app windows open)
+        return isHomeAppActive || !hasVisibleOtherAppWindow
     }
 
     func setTonearmDragging(_ dragging: Bool) {
@@ -414,7 +349,7 @@ final class DesktopWallpaperManager {
             Task { @MainActor [weak self] in
                 self?.isDisplayAsleep = false
                 self?.nudgeRenderLoop(duration: 1.0)
-                self?.pokeControlsAutoHide(duration: 2.8)
+                self?.refreshInteractiveHoverFromCursor()
             }
         })
         wsObservers.append(wsnc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -422,19 +357,21 @@ final class DesktopWallpaperManager {
                 self?.isDisplayAsleep = false
                 self?.checkFullscreenCoverage()
                 self?.nudgeRenderLoop(duration: 1.2)
-                self?.pokeControlsAutoHide(duration: 2.8)
+                self?.refreshInteractiveHoverFromCursor()
             }
         })
         wsObservers.append(wsnc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.checkFullscreenCoverage()
                 self?.updateVisibilityAndPlayback()
+                self?.refreshInteractiveHoverFromCursor()
             }
         })
         wsObservers.append(wsnc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.checkFullscreenCoverage()
                 self?.updateVisibilityAndPlayback()
+                self?.refreshInteractiveHoverFromCursor()
             }
         })
 
@@ -443,13 +380,14 @@ final class DesktopWallpaperManager {
             Task { @MainActor [weak self] in
                 self?.isScreenLocked = true
                 self?.updateVisibilityAndPlayback()
+                self?.clearDesktopInteractionHover()
             }
         })
         dncObservers.append(dnc.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.isScreenLocked = false
                 self?.nudgeRenderLoop(duration: 1.0)
-                self?.pokeControlsAutoHide(duration: 2.8)
+                self?.refreshInteractiveHoverFromCursor()
             }
         })
     }
@@ -520,11 +458,6 @@ final class DesktopWallpaperManager {
 
     private func updateVisibilityAndPlayback() {
         let shouldShow = VinylState.shared.shouldShowDesktopWallpaper
-        let showControls = VinylState.shared.shouldShowDesktopControls
-            && !isCoveredByFullscreenApp
-            && !isScreenLocked
-            && !isDisplayAsleep
-            && isControlsRevealed
         let canRender = shouldShow
             && !isScreenLocked
             && !isDisplayAsleep
@@ -532,7 +465,7 @@ final class DesktopWallpaperManager {
             && (isDraggingTonearm || sceneController.isPhysicallyAnimating || Date() < powerResumeDeadline)
 
         for win in windows.values {
-            win.setWallpaperVisible(shouldShow, controlsVisible: showControls)
+            win.setWallpaperVisible(shouldShow)
             if win.scnView.isPlaying != canRender {
                 win.scnView.isPlaying = canRender
             }
@@ -589,21 +522,11 @@ final class DesktopWallpaperWindow: NSWindow {
     let scnView: SCNView
     private let containerView: NSView
     private let lyricsHostingView: NSHostingView<DesktopLyricsOverlayView>
-    private let controlsPanel: NSPanel
-    private let controlsInteraction = DesktopControlsInteractionModel()
-    private let controlsHostingView: DesktopControlsHostingView
     private let tonearmPanel: NSPanel
     private let tonearmInteractionView: TonearmInteractionView
     private weak var sceneController: VinylSceneController?
     private(set) var dockBottomInset: CGFloat
     private var currentlyVisible = false
-    private var controlsCurrentlyVisible = false
-
-    var isControlsInteracting: Bool {
-        controlsInteraction.isBarHovered
-            || controlsInteraction.isTimelineHovered
-            || controlsInteraction.hoveredButtonId != nil
-    }
 
     init(screen: NSScreen, dockBottomInset: CGFloat, sceneController: VinylSceneController) {
         let size = screen.frame.size
@@ -618,26 +541,6 @@ final class DesktopWallpaperWindow: NSWindow {
                 viewportSize: size
             )
         )
-
-        self.controlsInteraction.isDockRevealed = false
-        self.controlsHostingView = DesktopControlsHostingView(
-            rootView: DesktopControlsBarView(
-                state: VinylState.shared,
-                interaction: controlsInteraction,
-                viewportWidth: size.width
-            )
-        )
-        let barFrame = Self.controlsPanelFrame(for: screen, dockBottomInset: dockBottomInset)
-        self.controlsPanel = NonActivatingDesktopPanel(
-            contentRect: barFrame,
-            levelOffset: 3
-        )
-        self.controlsHostingView.frame = CGRect(origin: .zero, size: barFrame.size)
-        self.controlsHostingView.autoresizingMask = [.width, .height]
-        self.controlsHostingView.wantsLayer = true
-        self.controlsHostingView.layer?.backgroundColor = NSColor.clear.cgColor
-        self.controlsPanel.contentView = controlsHostingView
-        self.controlsPanel.alphaValue = 0.0
 
         self.tonearmInteractionView = TonearmInteractionView(
             frame: CGRect(origin: .zero, size: size),
@@ -700,16 +603,6 @@ final class DesktopWallpaperWindow: NSWindow {
         self.orderBack(nil)
     }
 
-    private static func controlsPanelFrame(for screen: NSScreen, dockBottomInset: CGFloat) -> CGRect {
-        let vf = screen.visibleFrame
-        let leftInset = max(0, vf.minX - screen.frame.minX)
-        let panelW = min(310.0, max(120.0, screen.frame.width - leftInset - 16.0))
-        let panelH = min(380.0, max(260.0, vf.height - 24.0))
-        let x = screen.frame.minX + leftInset + 8.0
-        let y = vf.midY - panelH * 0.5
-        return CGRect(x: x, y: y, width: panelW, height: panelH)
-    }
-
     func updateLayout(for screen: NSScreen, dockBottomInset: CGFloat) {
         self.dockBottomInset = dockBottomInset
         self.setFrame(screen.frame, display: true)
@@ -724,15 +617,6 @@ final class DesktopWallpaperWindow: NSWindow {
             viewportSize: screen.frame.size
         )
 
-        let barFrame = Self.controlsPanelFrame(for: screen, dockBottomInset: dockBottomInset)
-        controlsPanel.setFrame(barFrame, display: true)
-        controlsHostingView.frame = CGRect(origin: .zero, size: barFrame.size)
-        controlsHostingView.rootView = DesktopControlsBarView(
-            state: VinylState.shared,
-            interaction: controlsInteraction,
-            viewportWidth: screen.frame.width
-        )
-
         tonearmPanel.setFrame(screen.frame, display: false)
         tonearmInteractionView.frame = bounds
     }
@@ -744,10 +628,9 @@ final class DesktopWallpaperWindow: NSWindow {
 
     func teardownCompanions() {
         tonearmPanel.orderOut(nil)
-        controlsPanel.orderOut(nil)
     }
 
-    func setWallpaperVisible(_ visible: Bool, controlsVisible: Bool) {
+    func setWallpaperVisible(_ visible: Bool) {
         if visible != currentlyVisible {
             currentlyVisible = visible
             if visible {
@@ -769,30 +652,6 @@ final class DesktopWallpaperWindow: NSWindow {
                         self.orderOut(nil)
                     }
                 })
-            }
-        }
-
-        if controlsVisible != controlsCurrentlyVisible {
-            controlsCurrentlyVisible = controlsVisible
-            if controlsVisible {
-                controlsPanel.alphaValue = 1.0
-                controlsPanel.ignoresMouseEvents = false
-                controlsPanel.orderFrontRegardless()
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.controlsCurrentlyVisible else { return }
-                    self.controlsInteraction.isDockRevealed = true
-                }
-            } else {
-                controlsPanel.ignoresMouseEvents = true
-                controlsInteraction.isDockRevealed = false
-                controlsInteraction.isBarHovered = false
-                controlsInteraction.isTimelineHovered = false
-                controlsInteraction.hoveredButtonId = nil
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 360_000_000)
-                    guard let self, !self.controlsCurrentlyVisible else { return }
-                    self.controlsPanel.orderOut(nil)
-                }
             }
         }
     }
@@ -821,22 +680,6 @@ private final class NonActivatingDesktopPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
-}
-
-private final class DesktopControlsHostingView: NSHostingView<DesktopControlsBarView> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        // Keep everything outside the slim left ~50pt vertical dock click-through for desktop icons
-        let local = convert(point, from: superview)
-        guard bounds.contains(local),
-              local.x >= 4.0,
-              local.x <= 60.0,
-              abs(local.y - bounds.midY) <= 172.0 else {
-            return nil
-        }
-        return super.hitTest(point)
-    }
 }
 
 @MainActor
@@ -896,6 +739,10 @@ private final class TonearmInteractionView: NSView {
         }
     }
 
+    override func mouseMoved(with event: NSEvent) {
+        DesktopWallpaperManager.shared.refreshInteractiveHoverFromCursor()
+    }
+
     override func mouseDown(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
         guard let kind = sceneController.hitKind(atViewPoint: pt, in: scnView) else {
@@ -913,7 +760,7 @@ private final class TonearmInteractionView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let kind = activeHitKind else { return }
+        guard let kind = activeHitKind, !kind.isPosterControl else { return }
         let pt = convert(event.locationInWindow, from: nil)
         let dist = hypot(pt.x - mouseDownPoint.x, pt.y - mouseDownPoint.y)
 
@@ -927,24 +774,42 @@ private final class TonearmInteractionView: NSView {
                 NSCursor.closedHand.set()
                 window?.invalidateCursorRects(for: self)
             }
-            let res = sceneController.updateTonearmDrag(atViewPoint: pt, in: scnView)
-            VinylState.shared.tonearmHintText = res.isOverDisk
-                ? "On vinyl disk — release to play"
-                : "Away from disk — release to stop"
+            _ = sceneController.updateTonearmDrag(atViewPoint: pt, in: scnView)
         }
     }
 
     override func mouseUp(with event: NSEvent) {
+        let initialKind = activeHitKind
         defer {
             activeHitKind = nil
             isDragging = false
-            DesktopWallpaperManager.shared.setTonearmDragging(false)
+            if initialKind?.isPosterControl != true {
+                DesktopWallpaperManager.shared.setTonearmDragging(false)
+            }
             window?.invalidateCursorRects(for: self)
-            VinylState.shared.tonearmHintText = nil
+            DesktopWallpaperManager.shared.refreshInteractiveHoverFromCursor()
         }
-        guard activeHitKind != nil else { return }
+        guard let initialKind else { return }
         let pt = convert(event.locationInWindow, from: nil)
         let dist = hypot(pt.x - mouseDownPoint.x, pt.y - mouseDownPoint.y)
+
+        if initialKind.isPosterControl {
+            guard dist < 24.0 else { return }
+            let target = sceneController.hitKind(atViewPoint: pt, in: scnView) ?? initialKind
+            switch target {
+            case .posterPrevious:
+                NowPlayingService.shared.previousTrack()
+            case .posterNext:
+                NowPlayingService.shared.nextTrack()
+            case .posterPlayPause:
+                VinylState.shared.requestTogglePlayback()
+            default:
+                if initialKind == .posterPrevious { NowPlayingService.shared.previousTrack() }
+                else if initialKind == .posterNext { NowPlayingService.shared.nextTrack() }
+                else { VinylState.shared.requestTogglePlayback() }
+            }
+            return
+        }
 
         if dist < 5.0 {
             // Crisp single-click on tonearm, disk, or power button toggles putting arm on/off disk
@@ -967,9 +832,6 @@ private final class TonearmInteractionView: NSView {
         guard !isDragging else { return }
         sceneController.setTurntableHover(nil)
         currentCursorKind = nil
-        if VinylState.shared.tonearmHintText != nil {
-            VinylState.shared.tonearmHintText = nil
-        }
         NSCursor.arrow.set()
     }
 }

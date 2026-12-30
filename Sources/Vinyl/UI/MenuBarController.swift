@@ -16,6 +16,11 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
         controlWindow?.isVisible == true
     }
 
+    func isPointInsideControlWindow(_ screenPoint: NSPoint) -> Bool {
+        guard let win = controlWindow, win.isVisible else { return false }
+        return win.frame.contains(screenPoint)
+    }
+
     private override init() {
         super.init()
     }
@@ -178,7 +183,7 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(lyricsToggle)
 
         let controlsToggle = NSMenuItem(
-            title: "On-Screen Controls",
+            title: "Desktop Poster Controls",
             action: #selector(toggleDesktopControls),
             keyEquivalent: ""
         )
