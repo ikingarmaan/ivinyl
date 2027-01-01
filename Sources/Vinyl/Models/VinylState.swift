@@ -241,9 +241,6 @@ final class VinylState: ObservableObject {
         static let desktopArtworkEnabled = "vinyl.desktopArtworkEnabled"
         static let desktopLyricsEnabled = "vinyl.desktopLyricsEnabled"
         static let desktopControlsEnabled = "vinyl.desktopControlsEnabled"
-        static let backgroundQuranEnabled = "vinyl.backgroundQuranEnabled"
-        static let quranShowTranslation = "vinyl.quranShowTranslation"
-        static let quranFadeStyle = "vinyl.quranFadeStyle"
         static let lyricStyle = "vinyl.lyricStyle"
         static let vinylDiscStyle = "vinyl.vinylDiscStyle"
         static let hideArtworkOnPause = "vinyl.hideArtworkOnPause"
@@ -275,18 +272,6 @@ final class VinylState: ObservableObject {
 
     @Published var desktopControlsEnabled: Bool {
         didSet { UserDefaults.standard.set(desktopControlsEnabled, forKey: Keys.desktopControlsEnabled) }
-    }
-
-    @Published var backgroundQuranEnabled: Bool {
-        didSet { UserDefaults.standard.set(backgroundQuranEnabled, forKey: Keys.backgroundQuranEnabled) }
-    }
-
-    @Published var quranShowTranslation: Bool {
-        didSet { UserDefaults.standard.set(quranShowTranslation, forKey: Keys.quranShowTranslation) }
-    }
-
-    @Published var quranFadeStyle: QuranFadeStyle {
-        didSet { UserDefaults.standard.set(quranFadeStyle.rawValue, forKey: Keys.quranFadeStyle) }
     }
 
     @Published var lyricStyle: LyricDisplayStyle {
@@ -335,7 +320,6 @@ final class VinylState: ObservableObject {
     @Published var lyrics: LyricsPayload? = nil
     @Published var lyricSyncOffset: Double = 0.0
     @Published var demoModeActive: Bool = false
-    @Published var activeQuranVerseIndex: Int = 0
     @Published var selectedSettingsTab: SettingsTab = .scene
     @Published var sceneThumbnails: [VinylScenePreset: NSImage] = [:]
     private var trackSyncOffsets: [String: Double] = [:]
@@ -393,31 +377,6 @@ final class VinylState: ObservableObject {
         shouldShowDesktopWallpaper && desktopControlsEnabled
     }
 
-    var shouldShowBackgroundQuran: Bool {
-        shouldShowDesktopWallpaper && backgroundQuranEnabled
-    }
-
-    var activeQuranVerse: QuranVerse {
-        let count = QuranVerse.collection.count
-        guard count > 0 else {
-            return QuranVerse(id: 0, arabic: "", english: "", reference: "")
-        }
-        let safeIndex = ((activeQuranVerseIndex % count) + count) % count
-        return QuranVerse.collection[safeIndex]
-    }
-
-    func advanceQuranVerse() {
-        let count = QuranVerse.collection.count
-        guard count > 0 else { return }
-        activeQuranVerseIndex = (activeQuranVerseIndex + 1) % count
-    }
-
-    func previousQuranVerse() {
-        let count = QuranVerse.collection.count
-        guard count > 0 else { return }
-        activeQuranVerseIndex = (activeQuranVerseIndex - 1 + count) % count
-    }
-
     var usesWallFrameLyrics: Bool {
         !transparentBackground && selectedScene != .turntable
     }
@@ -444,15 +403,6 @@ final class VinylState: ObservableObject {
         self.desktopArtworkEnabled = defaults.object(forKey: Keys.desktopArtworkEnabled) as? Bool ?? true
         self.desktopLyricsEnabled = defaults.object(forKey: Keys.desktopLyricsEnabled) as? Bool ?? true
         self.desktopControlsEnabled = defaults.object(forKey: Keys.desktopControlsEnabled) as? Bool ?? true
-        self.backgroundQuranEnabled = defaults.object(forKey: Keys.backgroundQuranEnabled) as? Bool ?? true
-        self.quranShowTranslation = defaults.object(forKey: Keys.quranShowTranslation) as? Bool ?? true
-        if let rawFade = defaults.string(forKey: Keys.quranFadeStyle),
-           let parsedFade = QuranFadeStyle(rawValue: rawFade) {
-            self.quranFadeStyle = parsedFade
-        } else {
-            self.quranFadeStyle = .ambient
-        }
-        self.activeQuranVerseIndex = Int.random(in: 0..<QuranVerse.collection.count)
         if let rawStyle = defaults.string(forKey: Keys.lyricStyle),
            let parsedStyle = LyricDisplayStyle(rawValue: rawStyle) {
             self.lyricStyle = parsedStyle

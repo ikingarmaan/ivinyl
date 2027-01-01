@@ -182,25 +182,6 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
         lyricsToggle.state = state.desktopLyricsEnabled ? .on : .off
         menu.addItem(lyricsToggle)
 
-        let quranToggle = NSMenuItem(
-            title: "Background Quran Verses",
-            action: #selector(toggleBackgroundQuran),
-            keyEquivalent: ""
-        )
-        quranToggle.target = self
-        quranToggle.state = state.backgroundQuranEnabled ? .on : .off
-        menu.addItem(quranToggle)
-
-        if state.backgroundQuranEnabled {
-            let nextVerse = NSMenuItem(
-                title: "Next Quran Verse (\(state.activeQuranVerse.reference))",
-                action: #selector(nextQuranVerse),
-                keyEquivalent: ""
-            )
-            nextVerse.target = self
-            menu.addItem(nextVerse)
-        }
-
         let controlsToggle = NSMenuItem(
             title: "Desktop Poster Controls",
             action: #selector(toggleDesktopControls),
@@ -317,8 +298,6 @@ final class MenuBarController: NSObject, NSMenuDelegate, NSWindowDelegate {
     @objc private func toggleDemo() { VinylState.shared.toggleDemoMode() }
     @objc private func toggleDesktopArtwork() { VinylState.shared.desktopArtworkEnabled.toggle() }
     @objc private func toggleDesktopLyrics() { VinylState.shared.desktopLyricsEnabled.toggle() }
-    @objc private func toggleBackgroundQuran() { VinylState.shared.backgroundQuranEnabled.toggle() }
-    @objc private func nextQuranVerse() { VinylState.shared.advanceQuranVerse() }
     @objc private func toggleDesktopControls() { VinylState.shared.desktopControlsEnabled.toggle() }
     @objc private func toggleTransparent() { VinylState.shared.transparentBackground.toggle() }
     @objc private func toggleAllDisplays() { VinylState.shared.showOnAllDisplays.toggle() }

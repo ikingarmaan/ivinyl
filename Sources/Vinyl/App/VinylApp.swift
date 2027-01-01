@@ -26,10 +26,6 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                 let savedLyrics = state.desktopLyricsEnabled
                 let savedStyle = state.lyricStyle
                 let savedHide = state.hideArtworkOnPause
-                let savedQuran = state.backgroundQuranEnabled
-                let savedQuranTrans = state.quranShowTranslation
-                let savedQuranFade = state.quranFadeStyle
-                let savedQuranIndex = state.activeQuranVerseIndex
                 defer {
                     state.selectedScene = savedScene
                     state.transparentBackground = savedTransparent
@@ -37,10 +33,6 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                     state.desktopLyricsEnabled = savedLyrics
                     state.lyricStyle = savedStyle
                     state.hideArtworkOnPause = savedHide
-                    state.backgroundQuranEnabled = savedQuran
-                    state.quranShowTranslation = savedQuranTrans
-                    state.quranFadeStyle = savedQuranFade
-                    state.activeQuranVerseIndex = savedQuranIndex
                 }
 
                 state.sceneThumbnails = VinylSceneController.loadOrRenderSceneThumbnails(sampleArtwork: ProceduralArtwork.demoCoverImage())
@@ -48,10 +40,6 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                 state.desktopArtworkEnabled = true
                 state.desktopLyricsEnabled = true
                 state.hideArtworkOnPause = false
-                state.backgroundQuranEnabled = true
-                state.quranShowTranslation = true
-                state.quranFadeStyle = .ambient
-                state.activeQuranVerseIndex = 1
 
                 let hosting = NSHostingView(rootView: ControlPanelView(state: state))
                 for (panelFile, panelSize) in [
@@ -92,10 +80,9 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                 }
                 state.selectedSettingsTab = .scene
 
-                // Render composite desktop overlays (Quran background layer + bottom lyrics when active)
+                // Render composite desktop overlays (bottom lyrics when active over 3D scenes)
                 for (name, bgFile, preset, transparent, style) in [
                     ("listening_controls.png", "listening_room.png", VinylScenePreset.listeningRoom, false, LyricDisplayStyle.editorial),
-                    ("quran_after_hours.png", "after_hours.png", VinylScenePreset.afterHours, false, LyricDisplayStyle.editorial),
                     ("lyrics_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.editorial),
                     ("style_karaoke_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.karaoke),
                     ("style_typewriter_turntable.png", "turntable.png", VinylScenePreset.turntable, false, LyricDisplayStyle.typewriter),
@@ -109,34 +96,9 @@ final class VinylAppDelegate: NSObject, NSApplicationDelegate {
                     let bgURL = outURL.appendingPathComponent(bgFile)
                     if let bgImg = NSImage(contentsOf: bgURL) {
                         let composite = ZStack {
-                            if transparent {
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.08, green: 0.09, blue: 0.13),
-                                        Color(red: 0.14, green: 0.11, blue: 0.16),
-                                        Color(red: 0.07, green: 0.08, blue: 0.11)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                                DesktopQuranOverlayView(
-                                    state: state,
-                                    topMenuBarInset: 30,
-                                    viewportSize: CGSize(width: 1440, height: 900)
-                                )
-                                Image(nsImage: bgImg)
-                                    .resizable()
-                                    .frame(width: 1440, height: 900)
-                            } else {
-                                Image(nsImage: bgImg)
-                                    .resizable()
-                                    .frame(width: 1440, height: 900)
-                                DesktopQuranOverlayView(
-                                    state: state,
-                                    topMenuBarInset: 30,
-                                    viewportSize: CGSize(width: 1440, height: 900)
-                                )
-                            }
+                            Image(nsImage: bgImg)
+                                .resizable()
+                                .frame(width: 1440, height: 900)
                             DesktopLyricsOverlayView(
                                 state: state,
                                 dockBottomInset: 92,
