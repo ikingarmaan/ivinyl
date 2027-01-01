@@ -505,8 +505,8 @@ struct ControlPanelView: View {
                                     .lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6.5)
                             .background(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                                     .fill(selected ? Color.white.opacity(0.13) : Color.white.opacity(0.04))
@@ -521,22 +521,103 @@ struct ControlPanelView: View {
                 }
             }
 
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Color(white: 0.50))
-                    .padding(.top, 1)
-                Text("Room scenes frame lyrics inside the wall artwork; Turntable & Transparent modes float lyrics cleanly below the deck. Sync adjustments save automatically per song.")
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(Color(white: 0.56))
-                    .fixedSize(horizontal: false, vertical: true)
+            // Background Quran Verses Section
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Background Quran Verses")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color(white: 0.76))
+                    Spacer()
+                    if state.backgroundQuranEnabled {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.35)) {
+                                state.advanceQuranVerse()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("Next Verse")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                Image(systemName: "arrow.forward.circle")
+                                    .font(.system(size: 10))
+                            }
+                            .foregroundStyle(Color(red: 0.95, green: 0.86, blue: 0.68))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                VStack(spacing: 0) {
+                    toggleRow(
+                        icon: "moon.stars",
+                        title: "Fade Quran verses in background",
+                        isOn: $state.backgroundQuranEnabled
+                    )
+
+                    if state.backgroundQuranEnabled {
+                        rowDivider
+                        quranFadeRow
+                        rowDivider
+                        toggleRow(
+                            icon: "character.book.closed",
+                            title: "English translation",
+                            isOn: $state.quranShowTranslation
+                        )
+                    }
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white.opacity(0.045))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+                )
             }
-            .padding(10)
+        }
+    }
+
+    private var quranFadeRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12))
+                .foregroundStyle(Color(white: 0.58))
+                .frame(width: 18)
+
+            Text("Fade intensity")
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(Color(white: 0.90))
+
+            Spacer()
+
+            HStack(spacing: 2) {
+                ForEach(QuranFadeStyle.allCases) { style in
+                    let selected = state.quranFadeStyle == style
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            state.quranFadeStyle = style
+                        }
+                    } label: {
+                        Text(style.displayName)
+                            .font(.system(size: 10.8, weight: selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Color.white : Color(white: 0.56))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(selected ? Color.white.opacity(0.14) : Color.clear)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.white.opacity(0.035))
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.black.opacity(0.30))
             )
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
     }
 
     private func styleSubtitle(for style: LyricDisplayStyle) -> String {

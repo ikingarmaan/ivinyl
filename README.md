@@ -2,7 +2,7 @@
   <img src="Resources/AppIcon.png" alt="iVinyl App Icon" width="112" />
   <h1>iVinyl for macOS</h1>
   <p>
-    <strong>A native, photorealistic 3D turntable living on your Mac desktop — complete with interactive tonearm physics, invisible Home-Desktop poster playback zones, high-resolution sleeves, and word-synced lyrics.</strong>
+    <strong>A native, photorealistic 3D turntable living on your Mac desktop — complete with interactive tonearm physics, invisible Home-Desktop poster playback zones, high-resolution sleeves, word-synced lyrics, and serene fading Quran verses in the background.</strong>
   </p>
 
   <p>
@@ -34,7 +34,7 @@
 <summary>Verify DMG Checksum (SHA-256)</summary>
 
 ```text
-bd8408b0a6e2f010f26f19eb1a131c149ecb80a0d69f45eb374e060f87ef269c  iVinyl-1.0.0-macOS.dmg
+c7e59eddf64219e81d7fb7b4955c2b88e7c09bb5d42e4895e9f6e853040a09a5  iVinyl-1.0.0-macOS.dmg
 ```
 
 </details>
@@ -132,8 +132,28 @@ And customize any scene independently with **7 vinyl disc finishes**: `Auto` · 
         <br /><sub><b>Scene Tab</b> — 9 3D spaces, 7 pressings & camera framing</sub>
       </td>
       <td align="center" width="50%">
-        <img src="docs/screenshots/control-panel-lyrics.jpg" alt="iVinyl Lyrics Format & Sync Settings" width="320" />
-        <br /><sub><b>Lyrics Tab</b> — All 6 Instagram formats & per-song sync offset</sub>
+        <img src="docs/screenshots/control-panel-lyrics.jpg" alt="iVinyl Lyrics Format, Sync & Background Quran Verses" width="320" />
+        <br /><sub><b>Lyrics Tab</b> — All 6 Instagram formats, sync offset & Quran ambience</sub>
+      </td>
+    </tr>
+  </table>
+</p>
+
+### 6. Aesthetic Background Quran Verses (Gentle Crossfade Ambience)
+- **Authentic Arabic Calligraphy & English Translation:** Displays curated short Quran verses in native `GeezaPro` Arabic alongside serif English translation and Surah citations (`Surah Ash-Sharh 94:5`, `Surah Ar-Ra'd 13:28`, `Surah Ad-Duha 93:5`, and more).
+- **Soft Gradient Mist & 20s Dissolve Crossfade:** Verses smoothly fade in and out every 20 seconds (`0.0%` idle CPU between dissolves) with customizable **Fade intensity** (`Whisper`, `Balanced`, `Crisp`), translation toggle, and instant **Next Verse** cycling from Settings or the menu bar.
+- **Depth-Aware Placement:** Sits **behind the 3D turntable** when using **Transparent background**, or blends softly into the negative upper wall space in sunlit/moody architectural scenes without covering your album sleeve, lyrics frame, or menu bar.
+
+<p align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/quran-after-hours.jpg" alt="Fading Quran Verse in After Hours Room" />
+        <br /><sub><b>After Hours</b> — Candlelit golden Arabic calligraphy on mood wall</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/quran-transparent.jpg" alt="Background Quran Verse in Transparent Mode" />
+        <br /><sub><b>Transparent Mode</b> — Verse floating gently behind the 3D deck</sub>
       </td>
     </tr>
   </table>
@@ -189,8 +209,8 @@ ivinyl/
     └── Vinyl/
         ├── App/                   # App entry point, 1m pause auto-quit lifecycle, --test-match & --render-audit
         ├── Desktop/               # Multi-display desktop window layer, Home-Desktop gating & poster/tonearm hit-testing
-        ├── Models/                # Observable state, scenes, vinyl pressings, lyric styles & persistence
+        ├── Models/                # Observable state, scenes, pressings, lyric styles & curated Quran verses
         ├── Rendering/             # Procedural 3D SceneKit PBR rooms, vinyl textures & lyric frame renderer
         ├── Services/              # Media bridge client, LaunchAgent watcher sync, artwork & lyrics pipeline
-        └── UI/                    # Menu bar controller, resizable settings panel & desktop lyrics overlay
+        └── UI/                    # Menu bar controller, resizable tabbed settings, lyrics & background Quran verse overlays
 ```

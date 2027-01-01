@@ -16,6 +16,7 @@ final class DesktopWallpaperManager {
     private var isDisplayAsleep = false
     private var isCoveredByFullscreenApp = false
     private var occlusionTimer: Timer?
+    private var quranRotationTimer: Timer?
     private var settleTimer: Timer?
     private var powerResumeDeadline: Date = .distantPast
     private var globalMouseMoveMonitor: Any?
@@ -48,6 +49,9 @@ final class DesktopWallpaperManager {
                 metrics: metrics,
                 animated: true
             )
+            for win in self.windows.values {
+                win.applyQuranLayerOrder(transparent: transparent)
+            }
             self.nudgeRenderLoop(duration: 0.9)
         }
         .store(in: &cancellables)
@@ -89,7 +93,10 @@ final class DesktopWallpaperManager {
             state.$desktopArtworkEnabled,
             state.$desktopLyricsEnabled,
             state.$desktopControlsEnabled,
-            Publishers.CombineLatest(state.$hideArtworkOnPause, state.$showOnAllDisplays)
+            Publishers.CombineLatest(
+                state.$backgroundQuranEnabled,
+                Publishers.CombineLatest(state.$hideArtworkOnPause, state.$showOnAllDisplays)
+            )
         )
         .sink { [weak self] _, _, _, _ in
             guard let self else { return }
@@ -156,11 +163,14 @@ final class DesktopWallpaperManager {
 
         installDesktopTonearmMonitor()
         refreshInteractiveHoverFromCursor()
+        syncQuranRotationTimer()
     }
 
     func stop() {
         occlusionTimer?.invalidate()
         occlusionTimer = nil
+        quranRotationTimer?.invalidate()
+        quranRotationTimer = nil
         settleTimer?.invalidate()
         settleTimer = nil
         if let monitor = globalMouseMoveMonitor {
@@ -454,12 +464,13 @@ final class DesktopWallpaperManager {
 
         for (displayID, screen) in targetMap {
             let dockInset = max(0, screen.visibleFrame.minY - screen.frame.minY)
+            let topInset = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
             if let existing = windows[displayID] {
-                if existing.frame != screen.frame || abs(existing.dockBottomInset - dockInset) > 0.5 {
-                    existing.updateLayout(for: screen, dockBottomInset: dockInset)
+                if existing.frame != screen.frame || abs(existing.dockBottomInset - dockInset) > 0.5 || abs(existing.topMenuBarInset - topInset) > 0.5 {
+                    existing.updateLayout(for: screen, dockBottomInset: dockInset, topMenuBarInset: topInset)
                 }
             } else {
-                let win = DesktopWallpaperWindow(screen: screen, dockBottomInset: dockInset, sceneController: sceneController)
+                let win = DesktopWallpaperWindow(screen: screen, dockBottomInset: dockInset, topMenuBarInset: topInset, sceneController: sceneController)
                 windows[displayID] = win
             }
         }
@@ -467,6 +478,7 @@ final class DesktopWallpaperManager {
     }
 
     private func updateVisibilityAndPlayback() {
+        syncQuranRotationTimer()
         let shouldShow = VinylState.shared.shouldShowDesktopWallpaper
         let canRender = shouldShow
             && !isScreenLocked
@@ -482,6 +494,25 @@ final class DesktopWallpaperManager {
             if shouldShow && !canRender {
                 win.scnView.setNeedsDisplay(win.scnView.bounds)
             }
+        }
+    }
+
+    private func syncQuranRotationTimer() {
+        let shouldRotate = VinylState.shared.shouldShowBackgroundQuran
+            && !isScreenLocked
+            && !isDisplayAsleep
+            && !isCoveredByFullscreenApp
+        if shouldRotate {
+            if quranRotationTimer == nil {
+                quranRotationTimer = Timer.scheduledTimer(withTimeInterval: 20.0, repeats: true) { _ in
+                    Task { @MainActor in
+                        VinylState.shared.advanceQuranVerse()
+                    }
+                }
+            }
+        } else {
+            quranRotationTimer?.invalidate()
+            quranRotationTimer = nil
         }
     }
 
@@ -531,19 +562,29 @@ final class DesktopWallpaperManager {
 final class DesktopWallpaperWindow: NSWindow {
     let scnView: SCNView
     private let containerView: NSView
+    private let quranHostingView: NSHostingView<DesktopQuranOverlayView>
     private let lyricsHostingView: NSHostingView<DesktopLyricsOverlayView>
     private let tonearmPanel: NSPanel
     private let tonearmInteractionView: TonearmInteractionView
     private weak var sceneController: VinylSceneController?
     private(set) var dockBottomInset: CGFloat
+    private(set) var topMenuBarInset: CGFloat
     private var currentlyVisible = false
 
-    init(screen: NSScreen, dockBottomInset: CGFloat, sceneController: VinylSceneController) {
+    init(screen: NSScreen, dockBottomInset: CGFloat, topMenuBarInset: CGFloat, sceneController: VinylSceneController) {
         let size = screen.frame.size
         self.dockBottomInset = dockBottomInset
+        self.topMenuBarInset = topMenuBarInset
         self.sceneController = sceneController
         self.containerView = NSView(frame: CGRect(origin: .zero, size: size))
         self.scnView = SCNView(frame: CGRect(origin: .zero, size: size))
+        self.quranHostingView = NSHostingView(
+            rootView: DesktopQuranOverlayView(
+                state: VinylState.shared,
+                topMenuBarInset: topMenuBarInset,
+                viewportSize: size
+            )
+        )
         self.lyricsHostingView = NSHostingView(
             rootView: DesktopLyricsOverlayView(
                 state: VinylState.shared,
@@ -600,6 +641,11 @@ final class DesktopWallpaperWindow: NSWindow {
         scnView.layer?.backgroundColor = NSColor.clear.cgColor
         scnView.layer?.contentsScale = screen.backingScaleFactor
 
+        quranHostingView.frame = CGRect(origin: .zero, size: size)
+        quranHostingView.autoresizingMask = [.width, .height]
+        quranHostingView.wantsLayer = true
+        quranHostingView.layer?.backgroundColor = NSColor.clear.cgColor
+
         lyricsHostingView.frame = CGRect(origin: .zero, size: size)
         lyricsHostingView.autoresizingMask = [.width, .height]
         lyricsHostingView.wantsLayer = true
@@ -607,19 +653,36 @@ final class DesktopWallpaperWindow: NSWindow {
 
         containerView.addSubview(scnView)
         containerView.addSubview(lyricsHostingView)
+        applyQuranLayerOrder(transparent: VinylState.shared.transparentBackground)
 
         self.contentView = containerView
         self.alphaValue = 0.0
         self.orderBack(nil)
     }
 
-    func updateLayout(for screen: NSScreen, dockBottomInset: CGFloat) {
+    func applyQuranLayerOrder(transparent: Bool) {
+        quranHostingView.removeFromSuperview()
+        if transparent {
+            containerView.addSubview(quranHostingView, positioned: .below, relativeTo: scnView)
+        } else {
+            containerView.addSubview(quranHostingView, positioned: .below, relativeTo: lyricsHostingView)
+        }
+    }
+
+    func updateLayout(for screen: NSScreen, dockBottomInset: CGFloat, topMenuBarInset: CGFloat) {
         self.dockBottomInset = dockBottomInset
+        self.topMenuBarInset = topMenuBarInset
         self.setFrame(screen.frame, display: true)
         let bounds = CGRect(origin: .zero, size: screen.frame.size)
         containerView.frame = bounds
         scnView.frame = bounds
         scnView.layer?.contentsScale = screen.backingScaleFactor
+        quranHostingView.frame = bounds
+        quranHostingView.rootView = DesktopQuranOverlayView(
+            state: VinylState.shared,
+            topMenuBarInset: topMenuBarInset,
+            viewportSize: screen.frame.size
+        )
         lyricsHostingView.frame = bounds
         lyricsHostingView.rootView = DesktopLyricsOverlayView(
             state: VinylState.shared,
